@@ -5,8 +5,8 @@ import { makeBackup, readBackup } from '@/data/backup';
 const now = new Date('2026-03-01T06:00:00Z');
 const ledger = (): Ledger => ({
   customers: [
-    { id: 'a', name: 'सुनीता "ताई" 🥛', alias: '', house: '12/3', phone: '', startDate: '2024-02-29', endDate: null },
-    { id: 'b', name: 'Ramesh', alias: 'रमेश', house: '', phone: '9876543210', startDate: '2026-01-01', endDate: '2026-02-28' },
+    { id: 'a', name: 'सुनीता "ताई" 🥛', alias: '', house: '12/3', phone: '', startDate: '2024-02-29', endDate: null, openingPaise: 75_050 },
+    { id: 'b', name: 'Ramesh', alias: 'रमेश', house: '', phone: '9876543210', startDate: '2026-01-01', endDate: '2026-02-28', openingPaise: -100 },
   ],
   plans: [{ id: 'p', customerId: 'a', from: '2026-01-01', usualMl: 1500, ratePaisePerLitre: 6050 }],
   entries: [{ customerId: 'a', date: '2026-01-02', ml: 0 }],
@@ -21,15 +21,21 @@ const edited = (change: (b: Json) => void): string => {
 
 describe('backup', () => {
   it('round trips, also empty and with a byte order mark', () => {
-    expect(readBackup(makeBackup(ledger(), now))).toEqual({ ok: true, ledger: ledger() });
+    expect(readBackup(makeBackup(ledger(), now))).toEqual({ ok: true, ledger: ledger(), createdAt: now.toISOString() });
     expect(readBackup('\uFEFF' + makeBackup(ledger(), now)).ok).toBe(true);
     const none = { customers: [], plans: [], entries: [], payments: [] };
-    expect(readBackup(makeBackup(none, now))).toEqual({ ok: true, ledger: none });
+    expect(readBackup(makeBackup(none, now))).toEqual({ ok: true, ledger: none, createdAt: now.toISOString() });
   });
+
+  it.each([['missing', undefined], ['a number', 5], ['nonsense', 'yesterday'], ['impossible', '2026-99-99T00:00:00Z']])(
+    'still reads a backup whose creation date is %s', (_what, value) => {
+      expect(readBackup(edited((b) => { b.createdAt = value; }))).toEqual({ ok: true, ledger: ledger(), createdAt: null });
+    },
+  );
 
   it('drops unknown fields', () => {
     const text = edited((b) => { b.extra = 1; b.ledger.customers[0].extra = 1; });
-    expect(readBackup(text)).toEqual({ ok: true, ledger: ledger() });
+    expect(readBackup(text)).toEqual({ ok: true, ledger: ledger(), createdAt: now.toISOString() });
   });
 
   it.each([
@@ -69,6 +75,9 @@ describe('backup', () => {
     ['phone has 9 digits', (l) => { l.customers[1].phone = '987654321'; }],
     ['phone ends with a newline', (l) => { l.customers[1].phone = '9876543210\n'; }],
     ['endDate is missing', (l) => { delete l.customers[0].endDate; }],
+    ['opening balance is missing', (l) => { delete l.customers[0].openingPaise; }],
+    ['opening balance is fractional', (l) => { l.customers[0].openingPaise = 0.5; }],
+    ['absurdly large advance', (l) => { l.customers[0].openingPaise = -1e300; }],
     ['30 February', (l) => { l.payments[0].date = '2026-02-30'; }],
     ['29 February in a common year', (l) => { l.customers[0].startDate = '2025-02-29'; }],
     ['month 13', (l) => { l.plans[0].from = '2026-13-01'; }],

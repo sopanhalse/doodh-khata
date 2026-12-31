@@ -18,6 +18,8 @@ export interface Customer {
   startDate: DateKey;
   /** Last delivery day, inclusive. null while active. Customers with history are ended, never deleted. */
   endDate: DateKey | null;
+  /** Owed before startDate, from the paper khata. Negative = advance. Never counted as milk. */
+  openingPaise: number;
 }
 /** Usual quantity and rate from a date onwards. A new plan never alters earlier days. */
 export interface Plan {
@@ -59,7 +61,7 @@ export interface MonthBill {
   month: MonthKey;
   ml: number;
   milkPaise: number;
-  /** Balance at the end of the previous month. Negative = advance. */
+  /** Balance at the end of the previous month, with the opening balance from openingMonth on. Negative = advance. */
   previousPaise: number;
   paidPaise: number;
   /** previous + milk - paid. Negative = advance. */

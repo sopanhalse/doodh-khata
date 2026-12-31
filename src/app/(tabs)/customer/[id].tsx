@@ -83,6 +83,7 @@ function Details({ customer, day }: { customer: Customer; day: DateKey | null })
               </View>
               {badAmount && <Txt role="alert" style={{ color: c.red }}>{t.badPay}</Txt>}
               {amount !== '' && <DateField label={t.payDate} value={paid ?? today} onChange={setPaid} today={today} min={addDays(today, -366)} max={today} t={t} />}
+              {customer.openingPaise !== 0 && <Txt kind="b">{t.openingShort}: {customer.openingPaise < 0 ? `${t.adv} ` : ''}{rupees(customer.openingPaise)}</Txt>}
               {!payments.length && <Txt kind="small">{t.noPayments}</Txt>}
             </View>
             {payments.map((p) => (

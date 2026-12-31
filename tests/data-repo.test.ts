@@ -55,7 +55,7 @@ function dbFile() {
 
 const customer = (id: string, more: Partial<Customer> = {}): Customer => ({
   id, name: `सुनीता ${id}`, alias: 'Sunita', house: "A-1; DROP TABLE customers; --'", phone: '9876543210',
-  startDate: '2026-01-01', endDate: null, ...more,
+  startDate: '2026-01-01', endDate: null, openingPaise: 0, ...more,
 });
 const plan = (id: string, customerId: string, more: Partial<Plan> = {}): Plan => ({
   id, customerId, from: '2026-01-01', usualMl: 1500, ratePaisePerLitre: 6050, ...more,
@@ -68,7 +68,7 @@ const log = (id: string, more: Partial<VoiceLogRow> = {}): VoiceLogRow => ({
 });
 const empty: Ledger = { customers: [], plans: [], entries: [], payments: [] };
 const sample = (): Ledger => ({
-  customers: [customer('a'), customer('b', { phone: '', endDate: '2026-02-28' })],
+  customers: [customer('a'), customer('b', { phone: '', endDate: '2026-02-28', openingPaise: -12_345 })],
   plans: [plan('p1', 'a'), plan('p2', 'a', { from: '2026-02-01', usualMl: 2000 }), plan('p3', 'b')],
   entries: [{ customerId: 'a', date: '2026-01-02', ml: 0 }, { customerId: 'b', date: '2026-01-02', ml: 750 }],
   payments: [payment('m1', 'a'), payment('m2', 'b', { date: '2026-02-01' })],
@@ -132,6 +132,31 @@ describe.each<[string, () => Repo]>([
     await expect(repo.endCustomer('a', '2026-02-30')).rejects.toThrow();
   });
 
+  it('restarts a customer: plans, cleared days and end date together', async () => {
+    const repo = open();
+    await repo.replaceAll(sample());
+    const zero = plan('z', 'b', { from: '2026-03-01', usualMl: 0 });
+    const again = plan('n', 'b', { from: '2026-03-10' });
+    await repo.setEntry({ customerId: 'b', date: '2026-03-05', ml: 9 });
+    await repo.restartCustomer('b', [zero, again], ['2026-03-05']);
+    const l = sample();
+    expect(await repo.load()).toEqual({ ...l, customers: [l.customers[0], { ...l.customers[1], endDate: null }], plans: [...l.plans, zero, again] });
+  });
+
+  it('refuses a bad restart and changes nothing', async () => {
+    const repo = open();
+    await repo.replaceAll(sample());
+    const good = plan('n', 'b', { from: '2026-03-10' });
+    const bad = [
+      repo.restartCustomer('b', [good, plan('p1', 'b', { from: '2026-03-11' })], ['2026-01-02']), // id belongs to another plan
+      repo.restartCustomer('b', [good, plan('q', 'a')], []),
+      repo.restartCustomer('b', [good], ['2026-02-30']),
+      repo.restartCustomer('zz', [], []),
+    ];
+    for (const r of await Promise.allSettled(bad)) expect(r.status).toBe('rejected');
+    expect(await repo.load()).toEqual(sample());
+  });
+
   it('deletes only the chosen customer', async () => {
     const repo = open();
     const l = sample();
@@ -182,6 +207,7 @@ describe.each<[string, () => Repo]>([
       repo.addPayment(payment('m', 'zz')),
       repo.saveCustomer(customer('b', { phone: '12345' }), null),
       repo.saveCustomer(customer('b', { name: '  ' }), null),
+      repo.saveCustomer(customer('b', { openingPaise: 1.5 }), null),
       repo.saveCustomer(customer('b'), plan('p2', 'b', { ratePaisePerLitre: -1 })),
     ];
     for (const r of await Promise.allSettled(bad)) expect(r.status).toBe('rejected');
@@ -333,6 +359,8 @@ describe('SQLite storage', () => {
     ['zero payment', "INSERT INTO payments (id, customer_id, pay_date, amount_paise) VALUES ('x', 'a', '2026-01-09', 0)"],
     ['second plan from a date', "INSERT INTO plans VALUES ('x', 'a', '2026-01-01', 1, 1)"],
     ['negative rate', "INSERT INTO plans VALUES ('x', 'a', '2026-05-01', 1, -1)"],
+    ['fractional opening balance', 'UPDATE customers SET opening_paise = 1.5'],
+    ['no opening balance', 'UPDATE customers SET opening_paise = NULL'],
     ['short phone', "UPDATE customers SET phone = '123'"],
     ['phone with letters', "UPDATE customers SET phone = '98765x3210'"],
     ['deleting a customer with history', "DELETE FROM customers WHERE id = 'a'"],
@@ -360,6 +388,26 @@ describe('SQLite storage', () => {
       expect(await repo.load()).toEqual(sample());
       await repo.setEntry({ customerId: 'a', date: '2026-01-10', ml: 5 });
       expect((await repo.load()).entries).toHaveLength(3);
+    },
+  );
+
+  it.each(['INSERT INTO plans', 'DELETE FROM entries', 'UPDATE customers', 'COMMIT'])(
+    'rolls a restart back if it fails at %s',
+    async (step) => {
+      let broken = false;
+      const db = memoryDb();
+      const repo = createSqlRepo(driverFor(db, (sql) => {
+        if (broken && sql.startsWith(step)) throw new Error('disk full');
+      }));
+      await repo.replaceAll(sample());
+      broken = true;
+      const plans = [plan('z', 'b', { from: '2026-03-01', usualMl: 0 }), plan('n', 'b', { from: '2026-03-10' })];
+      await expect(repo.restartCustomer('b', plans, ['2026-01-02'])).rejects.toThrow('disk full');
+      expect(db.inTransaction).toBe(false);
+      broken = false;
+      expect(await repo.load()).toEqual(sample());
+      await repo.restartCustomer('b', plans, ['2026-01-02']);
+      expect((await repo.load()).customers[1]!.endDate).toBeNull();
     },
   );
 

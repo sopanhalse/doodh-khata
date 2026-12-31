@@ -31,13 +31,13 @@ export const Icon = ({ name, size, color = '#fff' }: { name: 'mic' | 'gear'; siz
   <Image source={IMAGES[name]} tintColor={color} style={{ width: size, height: size }} accessible={false} />
 );
 
-export function Btn({ label, onPress, tone = 'soft', disabled, style, children, hint }: {
-  label: string; onPress: () => void; tone?: 'soft' | 'go' | 'danger' | 'plain'; disabled?: boolean; style?: StyleProp<ViewStyle>; children?: ReactNode; hint?: string;
+export function Btn({ label, onPress, tone = 'soft', disabled, style, children, hint, radio }: {
+  label: string; onPress: () => void; tone?: 'soft' | 'go' | 'danger' | 'plain'; disabled?: boolean; style?: StyleProp<ViewStyle>; children?: ReactNode; hint?: string; /** One of a group: is it the chosen one? */ radio?: boolean;
 }) {
   const c = useColors();
   return (
     <Pressable
-      accessibilityRole="button" accessibilityLabel={hint ?? label} accessibilityState={{ disabled: !!disabled }} disabled={disabled} onPress={onPress}
+      accessibilityRole={radio === undefined ? 'button' : 'radio'} accessibilityLabel={hint ?? label} accessibilityState={{ disabled: !!disabled, checked: radio }} aria-checked={radio} disabled={disabled} onPress={onPress}
       style={({ pressed }) => [
         { minHeight: 52, minWidth: 48, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 8, alignItems: 'center', justifyContent: 'center', backgroundColor: tone === 'go' ? c.blue : tone === 'plain' ? 'transparent' : c.soft, opacity: disabled ? 0.45 : pressed ? 0.7 : 1 },
         style,

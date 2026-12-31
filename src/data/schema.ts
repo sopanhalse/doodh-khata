@@ -20,7 +20,8 @@ export const migrations: readonly string[] = [
     house TEXT NOT NULL,
     phone TEXT NOT NULL CHECK (phone = '' OR (length(phone) = 10 AND phone NOT GLOB '*[^0-9]*')),
     start_date TEXT NOT NULL CHECK (${dateCheck('start_date')}),
-    end_date TEXT CHECK (end_date IS NULL OR (${dateCheck('end_date')}))
+    end_date TEXT CHECK (end_date IS NULL OR (${dateCheck('end_date')})),
+    opening_paise INTEGER NOT NULL CHECK (${intCheck('opening_paise', -MAX_PAYMENT_PAISE, MAX_PAYMENT_PAISE)})
   );
   CREATE TABLE plans (
     id TEXT PRIMARY KEY NOT NULL CHECK (id <> ''),

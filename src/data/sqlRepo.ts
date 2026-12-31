@@ -24,7 +24,7 @@ async function insertRows(db: Driver, table: string, columns: string[], rows: Sq
 async function selectLedger(db: Driver): Promise<Ledger> {
   return {
     customers: await db.all<Customer>(
-      'SELECT id, name, alias, house, phone, start_date AS startDate, end_date AS endDate FROM customers ORDER BY rowid',
+      'SELECT id, name, alias, house, phone, start_date AS startDate, end_date AS endDate, opening_paise AS openingPaise FROM customers ORDER BY rowid',
     ),
     plans: await db.all<Plan>(
       `SELECT id, customer_id AS customerId, from_date AS "from", usual_ml AS usualMl, rate_paise AS ratePaisePerLitre
@@ -56,11 +56,26 @@ export function createSqlRepo(db: Driver): Repo {
   // transaction, BEGIN fails loudly instead of the write being lost quietly later.
   const write = (job: () => Promise<void>): Promise<void> => read(() => db.transaction(job));
 
-  const updateEndDate = (id: string, endDate: string | null) =>
-    write(async () => {
-      const changed = await db.run('UPDATE customers SET end_date = ? WHERE id = ?', [endDate, checkId(id)]);
-      if (changed !== 1) throw new DataError('Customer not found');
-    });
+  /** Inside a transaction. */
+  const putPlan = async (p: Plan) => {
+    const [sameId] = await db.all<{ customerId: string; from: string }>(
+      'SELECT customer_id AS customerId, from_date AS "from" FROM plans WHERE id = ?',
+      [p.id],
+    );
+    if (sameId && (sameId.customerId !== p.customerId || sameId.from !== p.from)) {
+      throw new DataError('Plan id already used for another customer or date');
+    }
+    await db.run('DELETE FROM plans WHERE customer_id = ? AND from_date = ?', [p.customerId, p.from]);
+    await db.run(
+      'INSERT INTO plans (id, customer_id, from_date, usual_ml, rate_paise) VALUES (?, ?, ?, ?, ?)',
+      [p.id, p.customerId, p.from, p.usualMl, p.ratePaisePerLitre],
+    );
+  };
+  // Inside a transaction too.
+  const updateEndDate = async (id: string, endDate: string | null) => {
+    const changed = await db.run('UPDATE customers SET end_date = ? WHERE id = ?', [endDate, checkId(id)]);
+    if (changed !== 1) throw new DataError('Customer not found');
+  };
 
   return {
     init: () => read(async () => undefined),
@@ -73,32 +88,33 @@ export function createSqlRepo(db: Driver): Repo {
       await write(async () => {
         // Not INSERT OR REPLACE: that deletes the old row first.
         await db.run(
-          `INSERT INTO customers (id, name, alias, house, phone, start_date, end_date) VALUES (?, ?, ?, ?, ?, ?, ?)
+          `INSERT INTO customers (id, name, alias, house, phone, start_date, end_date, opening_paise) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT (id) DO UPDATE SET name = excluded.name, alias = excluded.alias, house = excluded.house,
-             phone = excluded.phone, start_date = excluded.start_date, end_date = excluded.end_date`,
-          [c.id, c.name, c.alias, c.house, c.phone, c.startDate, c.endDate],
+             phone = excluded.phone, start_date = excluded.start_date, end_date = excluded.end_date,
+             opening_paise = excluded.opening_paise`,
+          [c.id, c.name, c.alias, c.house, c.phone, c.startDate, c.endDate, c.openingPaise],
         );
         if (!p) return;
-        const [sameId] = await db.all<{ customerId: string; from: string }>(
-          'SELECT customer_id AS customerId, from_date AS "from" FROM plans WHERE id = ?',
-          [p.id],
-        );
-        if (sameId && (sameId.customerId !== p.customerId || sameId.from !== p.from)) {
-          throw new DataError('Plan id already used for another customer or date');
-        }
-        await db.run('DELETE FROM plans WHERE customer_id = ? AND from_date = ?', [p.customerId, p.from]);
-        await db.run(
-          'INSERT INTO plans (id, customer_id, from_date, usual_ml, rate_paise) VALUES (?, ?, ?, ?, ?)',
-          [p.id, p.customerId, p.from, p.usualMl, p.ratePaisePerLitre],
-        );
+        await putPlan(p);
       });
     },
 
     async endCustomer(id, endDate) {
-      await updateEndDate(id, checkDate(endDate, 'endDate'));
+      const end = checkDate(endDate, 'endDate');
+      await write(() => updateEndDate(id, end));
     },
     async reactivateCustomer(id) {
-      await updateEndDate(id, null);
+      await write(() => updateEndDate(id, null));
+    },
+    async restartCustomer(id, plans, clearDates) {
+      const checked = plans.map(checkPlan);
+      if (checked.some((p) => p.customerId !== id)) throw new DataError('Plan belongs to another customer');
+      const dates = clearDates.map((d) => checkDate(d));
+      await write(async () => {
+        for (const p of checked) await putPlan(p);
+        for (const d of dates) await db.run('DELETE FROM entries WHERE customer_id = ? AND entry_date = ?', [id, d]);
+        await updateEndDate(id, null);
+      });
     },
     async deleteCustomer(id) {
       checkId(id);
@@ -182,8 +198,8 @@ export function createSqlRepo(db: Driver): Repo {
         await db.run('DELETE FROM payments');
         await db.run('DELETE FROM plans');
         await db.run('DELETE FROM customers');
-        await insertRows(db, 'customers', ['id', 'name', 'alias', 'house', 'phone', 'start_date', 'end_date'],
-          l.customers.map((c) => [c.id, c.name, c.alias, c.house, c.phone, c.startDate, c.endDate]));
+        await insertRows(db, 'customers', ['id', 'name', 'alias', 'house', 'phone', 'start_date', 'end_date', 'opening_paise'],
+          l.customers.map((c) => [c.id, c.name, c.alias, c.house, c.phone, c.startDate, c.endDate, c.openingPaise]));
         await insertRows(db, 'plans', ['id', 'customer_id', 'from_date', 'usual_ml', 'rate_paise'],
           l.plans.map((p) => [p.id, p.customerId, p.from, p.usualMl, p.ratePaisePerLitre]));
         await insertRows(db, 'entries', ['customer_id', 'entry_date', 'ml'],

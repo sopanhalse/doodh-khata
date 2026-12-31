@@ -1,4 +1,4 @@
-import type { Ledger, VoiceLogRow } from '@/domain/types';
+import type { Ledger, Plan, VoiceLogRow } from '@/domain/types';
 import { createQueue, VOICE_LOG_LIMIT, type Repo } from './repo';
 import {
   checkCustomer, checkDate, checkEntry, checkId, checkLedger, checkPayment, checkPlan, checkVoiceLog, DataError,
@@ -62,12 +62,16 @@ export function createMemoryRepo(store: TextStore): Repo {
       }
     });
 
-  const updateEndDate = (id: string, endDate: string | null) =>
-    write((s) => {
-      const c = s.ledger.customers.find((x) => x.id === id);
-      if (!c) throw new DataError('Customer not found');
-      c.endDate = endDate;
-    });
+  const updateEndDate = (l: Ledger, id: string, endDate: string | null) => {
+    const c = l.customers.find((x) => x.id === id);
+    if (!c) throw new DataError('Customer not found');
+    c.endDate = endDate;
+  };
+  const putPlan = (l: Ledger, p: Plan) => {
+    // A reused id with another date stays in the list and fails the duplicate check in write().
+    l.plans = l.plans.filter((x) => !(x.customerId === p.customerId && x.from === p.from));
+    l.plans.push(p);
+  };
   const byKey = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
   return {
@@ -87,17 +91,25 @@ export function createMemoryRepo(store: TextStore): Repo {
         const i = l.customers.findIndex((x) => x.id === c.id);
         if (i < 0) l.customers.push(c);
         else l.customers[i] = c;
-        if (!p) return;
-        // A reused id with another date stays in the list and fails the duplicate check in write().
-        l.plans = l.plans.filter((x) => !(x.customerId === p.customerId && x.from === p.from));
-        l.plans.push(p);
+        if (p) putPlan(l, p);
       });
     },
     async endCustomer(id, endDate) {
-      await updateEndDate(id, checkDate(endDate, 'endDate'));
+      const end = checkDate(endDate, 'endDate');
+      await write((s) => updateEndDate(s.ledger, id, end));
     },
     async reactivateCustomer(id) {
-      await updateEndDate(id, null);
+      await write((s) => updateEndDate(s.ledger, id, null));
+    },
+    async restartCustomer(id, plans, clearDates) {
+      const checked = plans.map(checkPlan);
+      if (checked.some((p) => p.customerId !== id)) throw new DataError('Plan belongs to another customer');
+      const dates = clearDates.map((d) => checkDate(d));
+      await write(({ ledger: l }) => {
+        for (const p of checked) putPlan(l, p);
+        l.entries = l.entries.filter((e) => e.customerId !== id || !dates.includes(e.date));
+        updateEndDate(l, id, null);
+      });
     },
     async deleteCustomer(id) {
       checkId(id);

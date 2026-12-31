@@ -51,7 +51,7 @@ describe('formats', () => {
     expect([500, 1500, 2500, 3500, 3250, 2750, 2000, 1100].map((q) => spokenLitres(q, strings.mr))).toEqual(['अर्धा', 'दीड', 'अडीच', 'साडे 3', 'सव्वा 3', 'पावणे 3', '2', '1.1']);
   });
   it('writes a bill with an advance', () => {
-    const c = { id: 'a', name: 'मीना', alias: '', house: '', phone: '', startDate: '2026-01-01', endDate: null };
+    const c = { id: 'a', name: 'मीना', alias: '', house: '', phone: '', startDate: '2026-01-01', endDate: null, openingPaise: 0 };
     const text = billText(c, { customerId: 'a', month: '2026-01', ml: 31000, milkPaise: 198400, previousPaise: -10000, paidPaise: 200000, duePaise: -11600 }, strings.mr);
     expect(text).toContain('मागील बाकी: −₹100');
     expect(text.endsWith('आगाऊ जमा: ₹116')).toBe(true);

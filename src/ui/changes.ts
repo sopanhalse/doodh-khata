@@ -48,9 +48,9 @@ export function currentPlan(l: Ledger, c: Customer, today: DateKey): Plan | null
   const next = l.plans.filter((p) => p.customerId === c.id && p.from > from && p.usualMl > 0).sort((a, b) => (a.from < b.from ? -1 : 1))[0];
   return (next && planOn(l, c.id, next.from)) ?? plan;
 }
-/** Without history nothing is lost by removing: no days before today, nothing entered by hand, no money. */
+/** Without history nothing is lost by removing: no days before today, nothing entered by hand, no money, no old dues. */
 export const hasHistory = (l: Ledger, c: Customer, today: DateKey) =>
-  c.startDate < today || l.entries.some((e) => e.customerId === c.id) || l.payments.some((p) => p.customerId === c.id);
+  c.openingPaise !== 0 || c.startDate < today || l.entries.some((e) => e.customerId === c.id) || l.payments.some((p) => p.customerId === c.id);
 
 // ---------- days ----------
 function rawEntry(customerId: Id, date: DateKey, ml: number | null): Op {
@@ -100,8 +100,8 @@ const putBack = (c: Customer, plans: Plan[]): Op => () => ({
 export const addCustomer = (c: Customer, usualMl: number, ratePaisePerLitre: number): Op =>
   putBack(c, [{ id: newId(), customerId: c.id, from: c.startDate, usualMl, ratePaisePerLitre }]);
 
-export type Details = Pick<Customer, 'name' | 'alias' | 'house' | 'phone'>;
-const detailsOf = (c: Customer): Details => ({ name: c.name, alias: c.alias, house: c.house, phone: c.phone });
+export type Details = Pick<Customer, 'name' | 'alias' | 'house' | 'phone' | 'openingPaise'>;
+const detailsOf = (c: Customer): Details => ({ name: c.name, alias: c.alias, house: c.house, phone: c.phone, openingPaise: c.openingPaise });
 type NewPlan = Pick<Plan, 'from' | 'usualMl' | 'ratePaisePerLitre'>;
 /** plan = null keeps quantity and rate. Otherwise they apply from `from`, never to earlier days. */
 export const editCustomer = (id: Id, details: Details, plan: NewPlan | null): Op => (l) => {
@@ -129,7 +129,6 @@ export const endCustomer = (id: Id, endDate: DateKey): Op => (l) => {
 };
 /**
  * Clearing endDate alone would bill every day of the break. So the break gets a plan of 0 litres first.
- * The customer is still ended while those are written: a failure half way changes nothing that can be seen.
  */
 export const restartCustomer = (id: Id, from: DateKey): Op => (l) => {
   const c = l.customers.find((x) => x.id === id);
@@ -148,11 +147,7 @@ export const restartCustomer = (id: Id, from: DateKey): Op => (l) => {
   const plans = [...rows.values()];
   const stale = l.entries.filter((e) => e.customerId === id && e.date > end && e.date < from);
   return {
-    write: async (r) => {
-      for (const p of plans) await r.saveCustomer(c, p);
-      for (const e of stale) await r.clearEntry(id, e.date);
-      await r.reactivateCustomer(id);
-    },
+    write: (r) => r.restartCustomer(id, plans, stale.map((e) => e.date)),
     apply: (x) => withEnd({ ...putPlans(x, plans), entries: x.entries.filter((e) => !stale.includes(e)) }, id, null),
     inverse: endCustomer(id, end),
   };

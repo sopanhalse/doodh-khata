@@ -13,8 +13,14 @@ export interface Repo {
   saveCustomer(c: Customer, plan: Plan | null): Promise<void>;
   /** Rejects if the customer does not exist. */
   endCustomer(id: Id, endDate: DateKey): Promise<void>;
-  /** Rejects if the customer does not exist. */
+  /** Removes endDate and nothing else: the undo of endCustomer. Rejects if the customer does not exist. */
   reactivateCustomer(id: Id): Promise<void>;
+  /**
+   * After a break: saves the plans, clears these days and removes endDate, all or nothing.
+   * The plans must cover the break with 0 ml, because every day after endDate counts again.
+   * Rejects if the customer does not exist.
+   */
+  restartCustomer(id: Id, plans: Plan[], clearDates: DateKey[]): Promise<void>;
   /** Hard delete with all plans, entries and payments. Only for undo or a customer with no history. */
   deleteCustomer(id: Id): Promise<void>;
   setEntry(e: DayEntry): Promise<void>;

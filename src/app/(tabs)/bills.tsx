@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { FlatList, Pressable, View } from 'react-native';
-import { addMonths, firstDay, lastDay, monthBill, monthOf, type MonthKey } from '@/domain';
+import { addMonths, firstDay, lastDay, monthBill, monthOf, openingMonth, type MonthKey } from '@/domain';
 import { monthYear, qty, rupees, signed } from '@/ui/format';
 import { Head } from '@/ui/Head';
 import { Arrows, Page, Txt } from '@/ui/kit';
@@ -18,8 +18,12 @@ export default function Bills() {
   const go = (n: number) => { const m = addMonths(month, n); setPicked(m === now ? null : m); };
   const bills = useMemo(() => ledger.customers
     .map((x) => ({ x, b: monthBill(ledger, x.id, month, today) }))
-    // Not started yet, or stopped in an earlier month: listed only while money is open or moved.
-    .filter(({ x, b }) => (x.startDate <= lastDay(month) && (!x.endDate || x.endDate >= firstDay(month))) || b.duePaise !== 0 || b.paidPaise !== 0), [ledger, month, today]);
+    .filter(({ x, b }) => {
+      if (b.paidPaise !== 0) return true;
+      if (month < openingMonth(x, today)) return false; // not a customer yet
+      const active = x.startDate <= lastDay(month) && (!x.endDate || x.endDate >= firstDay(month));
+      return active || b.duePaise !== 0; // stopped earlier or not started: only while money is open
+    }), [ledger, month, today]);
   const total = bills.reduce((sum, { b }) => sum + Math.max(0, b.duePaise), 0);
   return (
     <Page>

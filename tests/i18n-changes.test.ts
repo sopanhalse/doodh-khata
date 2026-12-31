@@ -2,9 +2,9 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { createMemoryRepo } from '@/data/memoryRepo';
 import type { Repo } from '@/data';
 import { balancePaise, mlOn, planOn, type Customer, type Ledger } from '@/domain';
-import { addCustomer, addPayment, currentPlan, deletePayment, editCustomer, endCustomer, removeCustomer, replaceAll, restartCustomer, setDay, stepDay, type Op } from '@/ui/changes';
+import { addCustomer, addPayment, currentPlan, deletePayment, editCustomer, endCustomer, hasHistory, removeCustomer, replaceAll, restartCustomer, setDay, stepDay, type Op } from '@/ui/changes';
 
-const c: Customer = { id: 'a', name: 'मीना', alias: '', house: '9', phone: '', startDate: '2026-01-01', endDate: null };
+const c: Customer = { id: 'a', name: 'मीना', alias: '', house: '9', phone: '', startDate: '2026-01-01', endDate: null, openingPaise: 0 };
 const TODAY = '2026-01-20';
 const sorted = (l: Ledger) => ({
   customers: [...l.customers].sort((x, y) => (x.id < y.id ? -1 : 1)),
@@ -54,6 +54,15 @@ describe('changes made on the screens', () => {
     await run(undo!);
     expect(balancePaise(l, 'a', TODAY)).toBe(before);
     expect(l.customers[0]!.name).toBe('मीना');
+  });
+  it('change the opening balance, and undo that', async () => {
+    const before = balancePaise(l, 'a', TODAY);
+    expect(hasHistory(l, l.customers[0]!, '2026-01-01')).toBe(false);
+    await run(editCustomer('a', { ...c, openingPaise: -25_000 }, null));
+    expect(balancePaise(l, 'a', TODAY)).toBe(before - 25_000);
+    expect(hasHistory(l, l.customers[0]!, '2026-01-01')).toBe(true);
+    await run(undo!);
+    expect(balancePaise(l, 'a', TODAY)).toBe(before);
   });
   it('do not bill the break when a customer restarts, also after an undone restart', async () => {
     await run(setDay('a', '2026-01-08', 3000));

@@ -1,4 +1,4 @@
-import { addDays, daysInclusive, firstDay, lastDay } from './dates';
+import { addDays, daysInclusive, firstDay, lastDay, monthOf } from './dates';
 import type { Customer, DateKey, DayEntry, Id, Ledger, MonthBill, MonthKey, ParsedAction, Payment, Plan } from './types';
 
 /** Largest quantity accepted for one customer on one day. */
@@ -130,8 +130,20 @@ function paidBetween(l: Ledger, customerId: Id, from: DateKey | null, to: DateKe
   return paise;
 }
 
-/** What the customer owes at the end of `date`. Negative = advance. */
-function balanceAt(l: Ledger, customerId: Id, date: DateKey): number {
+/**
+ * First month whose bill shows the opening balance: the start month. While the start is still in a
+ * later month it is the current one, because the money is owed already and the balance shows it.
+ */
+export function openingMonth(c: Customer, today: DateKey): MonthKey {
+  return monthOf(earlier(c.startDate, today));
+}
+
+function openingPaise(l: Ledger, customerId: Id): number {
+  return customersById(l.customers).get(customerId)?.openingPaise ?? 0;
+}
+
+/** Milk minus payments up to the end of `date`, without the opening balance. */
+function movedUntil(l: Ledger, customerId: Id, date: DateKey): number {
   return milkBetween(l, customerId, null, date).paise - paidBetween(l, customerId, null, date);
 }
 
@@ -140,7 +152,9 @@ export function monthBill(l: Ledger, customerId: Id, month: MonthKey, today: Dat
   const end = earlier(lastDay(month), today);
   const milk = milkBetween(l, customerId, start, end);
   const paidPaise = paidBetween(l, customerId, start, end);
-  const previousPaise = balanceAt(l, customerId, earlier(addDays(start, -1), today));
+  const c = customersById(l.customers).get(customerId);
+  const opening = c && month >= openingMonth(c, today) ? c.openingPaise : 0;
+  const previousPaise = opening + movedUntil(l, customerId, earlier(addDays(start, -1), today));
   return {
     customerId,
     month,
@@ -153,7 +167,7 @@ export function monthBill(l: Ledger, customerId: Id, month: MonthKey, today: Dat
 }
 
 export function balancePaise(l: Ledger, customerId: Id, today: DateKey): number {
-  return balanceAt(l, customerId, today);
+  return openingPaise(l, customerId) + movedUntil(l, customerId, today);
 }
 
 /** Customers who get a delivery slot on this date, in ledger order. */

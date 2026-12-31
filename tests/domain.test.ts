@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
   activeOn, addDays, addMonths, balancePaise, dayAmountPaise, daysInMonth, firstDay, isChanged, lastDay, mlOn, monthBill,
-  monthOf, planOn, resolveQuantity, toKey, totalMlOn, weekday,
+  monthOf, openingMonth, planOn, resolveQuantity, toKey, totalMlOn, weekday,
 } from '../src/domain';
 import type { Customer, DayEntry, Ledger, Payment, Plan } from '../src/domain';
 
-const customer = (id: string, startDate: string, endDate: string | null = null): Customer => ({
-  id, name: id, alias: '', house: '', phone: '', startDate, endDate,
+const customer = (id: string, startDate: string, endDate: string | null = null, openingPaise = 0): Customer => ({
+  id, name: id, alias: '', house: '', phone: '', startDate, endDate, openingPaise,
 });
 const plan = (customerId: string, from: string, usualMl: number, ratePaisePerLitre: number): Plan => ({
   id: `${customerId}-${from}`, customerId, from, usualMl, ratePaisePerLitre,
@@ -149,6 +149,34 @@ describe('monthBill', () => {
   });
 });
 
+describe('opening balance', () => {
+  const opened = (paise: number, part: Partial<Ledger> = {}) => simple({ customers: [customer('a', '2026-03-10', null, paise)], plans: [plan('a', '2026-03-10', 1000, 6000)], ...part });
+  it('is owed from the start month on, and is not milk', () => {
+    const l = opened(50_000);
+    expect(monthBill(l, 'a', '2026-03', '2026-03-12')).toEqual({
+      customerId: 'a', month: '2026-03', ml: 3000, milkPaise: 18_000, previousPaise: 50_000, paidPaise: 0, duePaise: 68_000,
+    });
+    expect(monthBill(l, 'a', '2026-04', '2026-04-01').previousPaise).toBe(50_000 + 22 * 6000);
+    expect(balancePaise(l, 'a', '2026-03-12')).toBe(68_000);
+  });
+  it('does not show in months before the start', () => {
+    const l = opened(50_000, { payments: [payment('a', '2026-02-20', 1000)] });
+    expect(monthBill(l, 'a', '2026-02', LATE)).toMatchObject({ previousPaise: 0, paidPaise: 1000, duePaise: -1000 });
+    expect(monthBill(l, 'a', '2026-03', LATE).previousPaise).toBe(49_000);
+  });
+  it('can be an advance', () => {
+    const l = opened(-20_000);
+    expect(balancePaise(l, 'a', '2026-03-10')).toBe(-14_000);
+  });
+  it('is owed already while the first delivery is in a later month', () => {
+    const l = opened(50_000);
+    expect(openingMonth(l.customers[0]!, '2026-02-20')).toBe('2026-02');
+    expect(balancePaise(l, 'a', '2026-02-20')).toBe(50_000);
+    expect(monthBill(l, 'a', '2026-02', '2026-02-20').duePaise).toBe(50_000);
+    expect(monthBill(l, 'a', '2026-01', '2026-02-20').duePaise).toBe(0);
+  });
+});
+
 describe('resolveQuantity', () => {
   const l = simple({ entries: [entry('a', '2026-01-02', 4000)] }, '2026-01-01', '2026-01-31');
   const resolve = (mode: 'set' | 'more' | 'less', ml: number, date = '2026-01-02') => resolveQuantity(l, 'a', date, { type: 'quantity', mode, ml });
@@ -179,7 +207,7 @@ describe('randomised ledgers', () => {
       const day = () => addDays('2026-10-01', r(520));
       const customers = ['a', 'b', 'c'].map((id) => {
         const start = addDays('2026-10-01', r(200));
-        return customer(id, start, r(3) === 0 ? addDays(start, r(250)) : null);
+        return customer(id, start, r(3) === 0 ? addDays(start, r(250)) : null, r(4) === 0 ? 0 : r(2_000_000) - 1_000_000);
       });
       const plans = customers.flatMap((c) => [
         plan(c.id, c.startDate, r(20) * 125, 4000 + r(4000)),
@@ -209,9 +237,11 @@ describe('randomised ledgers', () => {
         expect(sum((b) => b.ml)).toBe(ml);
         expect(sum((b) => b.milkPaise)).toBe(milk);
         expect(sum((b) => b.paidPaise)).toBe(paid);
-        expect(balancePaise(l, c.id, today)).toBe(milk - paid);
-        expect(months.at(-1)?.duePaise).toBe(milk - paid);
-        months.slice(1).forEach((b, i) => expect(b.previousPaise).toBe(months[i]?.duePaise));
+        expect(balancePaise(l, c.id, today)).toBe(c.openingPaise + milk - paid);
+        expect(months.at(-1)?.duePaise).toBe(balancePaise(l, c.id, today));
+        // Each month carries on from the one before; the opening balance comes in exactly once.
+        const from = c.startDate.slice(0, 7) < today.slice(0, 7) ? c.startDate.slice(0, 7) : today.slice(0, 7);
+        months.forEach((b, i) => expect(b.previousPaise).toBe((months[i - 1]?.duePaise ?? 0) + (b.month === from ? c.openingPaise : 0)));
       }
     }
   });

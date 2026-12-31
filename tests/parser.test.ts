@@ -3,7 +3,7 @@ import type { Customer, ParseResult } from '../src/domain/types';
 import { numberWords, parseCommand } from '../src/voice/parser';
 
 const person = (id: string, name: string, alias = '', house = ''): Customer => ({
-  id, name, alias, house, phone: '', startDate: '2026-01-01', endDate: null,
+  id, name, alias, house, phone: '', startDate: '2026-01-01', endDate: null, openingPaise: 0,
 });
 const BASE = [
   person('a', 'सुनीता शर्मा', 'sunita sharma', '4'),

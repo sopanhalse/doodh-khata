@@ -40,7 +40,7 @@ export default function Settings() {
       const text = await pickBackup();
       if (text === null) return;
       const r = readBackup(text);
-      if (r.ok) open({ k: 'restore', ledger: r.ledger });
+      if (r.ok) open({ k: 'restore', ledger: r.ledger, createdAt: r.createdAt });
       else show({ text: t.restoreErr[r.error], error: true });
     } catch (e) {
       console.error(e);

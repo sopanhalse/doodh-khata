@@ -79,6 +79,7 @@ export function checkCustomer(v: unknown): Customer {
     phone,
     startDate: checkDate(r.startDate, 'customer.startDate'),
     endDate: r.endDate === null ? null : checkDate(r.endDate, 'customer.endDate'),
+    openingPaise: int(r.openingPaise, -MAX_PAYMENT_PAISE, MAX_PAYMENT_PAISE, 'customer.openingPaise'),
   };
 }
 

@@ -1,7 +1,7 @@
 import { numberWords, parseCommand } from '@/voice/parser';
 import { litres, parsePhone } from './format';
 
-export type DictatedField = 'name' | 'house' | 'phone' | 'qty' | 'rate';
+export type DictatedField = 'name' | 'house' | 'phone' | 'qty' | 'rate' | 'opening';
 export type DictationProblem = 'latin' | 'number' | 'phone';
 export type Dictated = { ok: true; value: string } | { ok: false; problem: DictationProblem; heard: string };
 
@@ -66,8 +66,9 @@ export function dictate(field: DictatedField, alternatives: string[]): Dictated 
       value = ml === null ? null : litres(ml);
       break;
     }
+    case 'opening':
     case 'rate': {
-      const paise = first(readPaise);
+      const paise = first((s) => (field === 'opening' && (wordValue(s.trim()) === 0 || digits(s.trim()) === '0') ? 0 : readPaise(s)));
       value = paise === null ? null : String(paise / 100);
       break;
     }

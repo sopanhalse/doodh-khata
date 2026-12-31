@@ -4,7 +4,7 @@ import { useRouter } from 'expo-router';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { BackHandler, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { addDays, isChanged, mlOn, monthBill, type Customer, type DateKey, type Ledger, type MonthKey } from '@/domain';
+import { addDays, isChanged, mlOn, monthBill, toKey, type Customer, type DateKey, type Ledger, type MonthKey } from '@/domain';
 import { sendBackup } from './backup';
 import { addCustomer, currentPlan, editCustomer, endCustomer, hasHistory, MAX_ML, maxDate, newId, removeCustomer, replaceAll, restartCustomer, setDay, stepDay } from './changes';
 import { billText, dayMonth, litres, monthYear, parsePhone, parseScaled, qty, rupees, signed } from './format';
@@ -34,7 +34,7 @@ export function Sheets() {
     case 'stop': return <Frame><StopSheet customer={customer!} /></Frame>;
     case 'restart': return <Frame><RestartSheet customer={customer!} /></Frame>;
     case 'bill': return <Frame><BillSheet customer={customer!} month={sheet.month} /></Frame>;
-    case 'restore': return <Frame><RestoreSheet next={sheet.ledger} /></Frame>;
+    case 'restore': return <Frame><RestoreSheet next={sheet.ledger} createdAt={sheet.createdAt} /></Frame>;
   }
 }
 
@@ -104,10 +104,14 @@ function EditSheet({ customer }: { customer: Customer | null }) {
     qty: plan ? litres(plan.usualMl) : '1',
     rate: plan ? String(plan.ratePaisePerLitre / 100) : lastRate ? String(lastRate / 100) : '',
   });
+  const [opening, setOpening] = useState(customer?.openingPaise ? String(Math.abs(customer.openingPaise) / 100) : '');
+  const [advance, setAdvance] = useState((customer?.openingPaise ?? 0) < 0);
   const [start, setStart] = useState(today);
   const [error, setError] = useState<string | null>(null);
   const [busy, once] = useBusy();
   const set = (k: keyof typeof f) => (v: string) => { setError(null); setF((x) => ({ ...x, [k]: v })); };
+
+  const changeOpening = (v: string) => { setError(null); setOpening(v); };
 
   // ---------- speaking into one field; saving always needs the button ----------
   type Problem = SpeechError | 'latin' | 'number' | 'phone';
@@ -119,7 +123,7 @@ function EditSheet({ customer }: { customer: Customer | null }) {
       const field = target.current;
       if (!field) return;
       const r = dictate(field, alternatives);
-      if (r.ok) set(field)(r.value);
+      if (r.ok) (field === 'opening' ? changeOpening : set(field))(r.value);
       setMic({ field, on: false, heard: r.ok ? '' : r.heard, problem: r.ok ? null : r.problem });
     },
     onError: (problem) => setMic((m) => m && { ...m, on: false, heard: '', problem }),
@@ -158,13 +162,16 @@ function EditSheet({ customer }: { customer: Customer | null }) {
   const usualMl = parseScaled(f.qty, 1000);
   const rate = parseScaled(f.rate, 100);
   const badQty = !usualMl || usualMl > MAX_ML;
+  const openingSize = opening.trim() ? parseScaled(opening, 100) : 0;
+  const badOpening = openingSize === null || openingSize > 1_000_000_000;
   const badRate = !rate || rate > 1_000_000;
   const save = () => {
     quiet();
     const phone = parsePhone(f.phone);
-    const details = { name: f.name.trim(), alias: f.alias.trim(), house: f.house.trim(), phone: phone ?? '' };
+    const details = { name: f.name.trim(), alias: f.alias.trim(), house: f.house.trim(), phone: phone ?? '', openingPaise: advance && openingSize ? -openingSize : openingSize ?? 0 };
     if (!details.name || (!ended && (badQty || badRate))) return setError(t.bad);
     if (phone === null) return setError(t.badPhone);
+    if (badOpening) return setError(t.badOpening);
     once(async () => {
       let ok: boolean;
       if (!customer) ok = await run(addCustomer({ id: newId(), ...details, startDate: start, endDate: null }, usualMl!, rate!), `${details.name}: ${t.saved}`);
@@ -189,6 +196,11 @@ function EditSheet({ customer }: { customer: Customer | null }) {
       )}
       {customer && !ended && <Txt kind="small">{from === today ? t.fromNote : t.fromLater(dayMonth(from, t))}</Txt>}
       {!customer && <DateField label={t.startDate} value={start} onChange={setStart} today={today} min={addDays(today, -366)} max={addDays(today, 31)} t={t} />}
+      <Field mic={micFor('opening', t.opening)} note={noteFor('opening')} onFocus={quiet} label={t.opening} value={opening} onChangeText={changeOpening} keyboardType="decimal-pad" maxLength={10} placeholder="0" error={!!error && badOpening} />
+      <View accessibilityRole="radiogroup"><Pair>
+        {[false, true].map((x) => <Btn key={String(x)} radio={advance === x} label={x ? t.openingAdvance : t.openingOwes} tone={advance === x ? 'go' : 'soft'} style={half} onPress={() => setAdvance(x)} />)}
+      </Pair></View>
+      <Txt kind="small">{t.openingNote(dayWord(customer?.startDate ?? start, today, t))}</Txt>
       <Field onFocus={quiet} label={t.alias} value={f.alias} onChangeText={set('alias')} maxLength={80} />
       {error && <Txt role="alert" accessibilityLiveRegion="assertive" style={{ color: c.red }}>{error}</Txt>}
       <Btn label={t.save} tone="go" disabled={busy} onPress={save} />
@@ -286,7 +298,7 @@ function BillSheet({ customer, month }: { customer: Customer; month: MonthKey })
   );
 }
 
-function RestoreSheet({ next }: { next: Ledger }) {
+function RestoreSheet({ next, createdAt }: { next: Ledger; createdAt: string | null }) {
   const { ledger, today, t, run, markBackup } = useLedger();
   const { close } = useSheets();
   const { show } = useToast();
@@ -294,6 +306,7 @@ function RestoreSheet({ next }: { next: Ledger }) {
   const [safe, setSafe] = useState(ledger.customers.length === 0);
   const [busy, once] = useBusy();
   const last = [...next.entries, ...next.payments].map((x) => x.date).filter((d) => d <= today).sort().pop();
+  const made = createdAt ? new Date(createdAt) : null;
   const names = next.customers.slice(0, 3).map((x) => x.name).join(', ');
   const keepCopy = () => once(async () => {
     try {
@@ -310,6 +323,7 @@ function RestoreSheet({ next }: { next: Ledger }) {
       <Txt kind="h2" accessibilityRole="header">{t.restore}</Txt>
       <View style={{ backgroundColor: c.soft, borderRadius: 12, padding: 12 }}>
         <Txt kind="b">{t.inFile}</Txt>
+        {made && <Txt>{t.madeOn}: {dayMonth(toKey(made), t)} {made.getFullYear()}, {made.getHours()}:{String(made.getMinutes()).padStart(2, '0')}</Txt>}
         <Txt>{t.cust}: {next.customers.length}{names ? ` (${names}${next.customers.length > 3 ? '…' : ''})` : ''}</Txt>
         <Txt>{t.payments}: {next.payments.length}</Txt>
         {last && <Txt>{t.lastRecord}: {dayMonth(last, t)} {last.slice(0, 4)}</Txt>}
