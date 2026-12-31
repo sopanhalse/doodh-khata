@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { KeyboardAvoidingView, ScrollView, View } from 'react-native';
 import { addDays, addMonths, balancePaise, isChanged, mlOn, monthOf, planOn, type Customer, type DateKey } from '@/domain';
 import { addPayment, currentPlan, deletePayment, newId } from '@/ui/changes';
-import { dayMonth, litres, monthYear, parseScaled, qty, rupees } from '@/ui/format';
+import { dayMonth, litres, monthYear, owes, parseScaled, qty, rupees } from '@/ui/format';
 import { Head } from '@/ui/Head';
 import { Arrows, Btn, DateField, dayWord, half, Input, MonthGrid, Page, Pair, Txt, useBusy } from '@/ui/kit';
 import { useLedger } from '@/ui/ledger';
@@ -62,7 +62,7 @@ function Details({ customer, day }: { customer: Customer; day: DateKey | null })
             <Txt style={{ color: '#fff' }}>{t.house} {customer.house || '–'}{plan ? ` · ${t.usual} ${qty(plan.usualMl, t)} · ${rupees(plan.ratePaisePerLitre)}/${t.lit}` : ''}</Txt>
             {customer.endDate && <Txt kind="b" style={{ color: '#fff' }}>{t.endedOn(dayMonth(customer.endDate, t))}</Txt>}
             {customer.startDate > today && <Txt kind="b" style={{ color: '#fff' }}>{t.startsOn(dayMonth(customer.startDate, t))}</Txt>}
-            <Txt kind="big" style={{ color: '#fff' }}>{rupees(balance)} <Txt kind="h2" style={{ color: '#fff', fontSize: 22 }}>{balance < 0 ? t.adv : t.bal}</Txt></Txt>
+            <Txt kind="big" style={{ color: '#fff' }}>{rupees(balance)} <Txt kind="h2" style={{ color: '#fff', fontSize: 22 }}>{owes(balance, t)}</Txt></Txt>
           </Head>
           <View style={{ paddingHorizontal: 16 }}>
             <Arrows

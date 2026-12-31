@@ -56,7 +56,17 @@ export function createSqlRepo(db: Driver): Repo {
   // transaction, BEGIN fails loudly instead of the write being lost quietly later.
   const write = (job: () => Promise<void>): Promise<void> => read(() => db.transaction(job));
 
-  /** Inside a transaction. */
+  // These three run inside a transaction.
+  const putCustomer = async (c: Customer) => {
+    // Not INSERT OR REPLACE: that deletes the old row first.
+    await db.run(
+      `INSERT INTO customers (id, name, alias, house, phone, start_date, end_date, opening_paise) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT (id) DO UPDATE SET name = excluded.name, alias = excluded.alias, house = excluded.house,
+         phone = excluded.phone, start_date = excluded.start_date, end_date = excluded.end_date,
+         opening_paise = excluded.opening_paise`,
+      [c.id, c.name, c.alias, c.house, c.phone, c.startDate, c.endDate, c.openingPaise],
+    );
+  };
   const putPlan = async (p: Plan) => {
     const [sameId] = await db.all<{ customerId: string; from: string }>(
       'SELECT customer_id AS customerId, from_date AS "from" FROM plans WHERE id = ?',
@@ -71,7 +81,6 @@ export function createSqlRepo(db: Driver): Repo {
       [p.id, p.customerId, p.from, p.usualMl, p.ratePaisePerLitre],
     );
   };
-  // Inside a transaction too.
   const updateEndDate = async (id: string, endDate: string | null) => {
     const changed = await db.run('UPDATE customers SET end_date = ? WHERE id = ?', [endDate, checkId(id)]);
     if (changed !== 1) throw new DataError('Customer not found');
@@ -86,16 +95,17 @@ export function createSqlRepo(db: Driver): Repo {
       const p = plan === null ? null : checkPlan(plan);
       if (p && p.customerId !== c.id) throw new DataError('Plan belongs to another customer');
       await write(async () => {
-        // Not INSERT OR REPLACE: that deletes the old row first.
-        await db.run(
-          `INSERT INTO customers (id, name, alias, house, phone, start_date, end_date, opening_paise) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-           ON CONFLICT (id) DO UPDATE SET name = excluded.name, alias = excluded.alias, house = excluded.house,
-             phone = excluded.phone, start_date = excluded.start_date, end_date = excluded.end_date,
-             opening_paise = excluded.opening_paise`,
-          [c.id, c.name, c.alias, c.house, c.phone, c.startDate, c.endDate, c.openingPaise],
-        );
-        if (!p) return;
-        await putPlan(p);
+        await putCustomer(c);
+        if (p) await putPlan(p);
+      });
+    },
+
+    async undoPlan(customer, from) {
+      const c = checkCustomer(customer);
+      checkDate(from);
+      await write(async () => {
+        await putCustomer(c);
+        await db.run('DELETE FROM plans WHERE customer_id = ? AND from_date = ?', [c.id, from]);
       });
     },
 

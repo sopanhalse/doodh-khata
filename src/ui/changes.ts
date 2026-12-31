@@ -103,18 +103,39 @@ export const addCustomer = (c: Customer, usualMl: number, ratePaisePerLitre: num
 export type Details = Pick<Customer, 'name' | 'alias' | 'house' | 'phone' | 'openingPaise'>;
 const detailsOf = (c: Customer): Details => ({ name: c.name, alias: c.alias, house: c.house, phone: c.phone, openingPaise: c.openingPaise });
 type NewPlan = Pick<Plan, 'from' | 'usualMl' | 'ratePaisePerLitre'>;
-/** plan = null keeps quantity and rate. Otherwise they apply from `from`, never to earlier days. */
+/** Milk was stopped between stop and restart: such days have a plan of 0 litres. */
+export const isBreak = (l: Ledger, customerId: Id, date: DateKey) => planOn(l, customerId, date)?.usualMl === 0;
+/** First later day whose plan was already recorded: a change made for `from` ends the day before. */
+export const nextChange = (l: Ledger, customerId: Id, from: DateKey): DateKey | null =>
+  l.plans.filter((p) => p.customerId === customerId && p.from > from).map((p) => p.from).sort()[0] ?? null;
+
+/**
+ * plan = null keeps quantity and rate. Otherwise they apply from `from` until the next change already
+ * recorded; later plans stay. Refused for a day without delivery, so a break is never billed.
+ */
 export const editCustomer = (id: Id, details: Details, plan: NewPlan | null): Op => (l) => {
   const old = l.customers.find((x) => x.id === id);
-  if (!old) return null;
+  if (!old || (plan && (!planOn(l, id, plan.from) || isBreak(l, id, plan.from)))) return null;
   const c = { ...old, ...details };
-  const before = plan && planOn(l, id, plan.from);
-  const next: Plan | null = plan && { ...plan, id: newId(), customerId: id };
+  if (!plan) {
+    return { write: (r) => r.saveCustomer(c, null), apply: (x) => putCustomer(x, c), inverse: editCustomer(id, detailsOf(old), null) };
+  }
+  const next: Plan = { ...plan, id: newId(), customerId: id };
+  const replaced = l.plans.find((p) => p.customerId === id && p.from === plan.from);
   return {
     write: (r) => r.saveCustomer(c, next),
-    apply: (x) => putPlans(putCustomer(x, c), next ? [next] : []),
-    // The Repo has no "delete plan", but a plan equal to the one before it bills the same.
-    inverse: editCustomer(id, detailsOf(old), plan && before ? { from: plan.from, usualMl: before.usualMl, ratePaisePerLitre: before.ratePaisePerLitre } : null),
+    apply: (x) => putPlans(putCustomer(x, c), [next]),
+    inverse: (x) => {
+      const now = x.customers.find((k) => k.id === id);
+      if (!now) return null;
+      const back = { ...now, ...detailsOf(old) };
+      const without = { ...putCustomer(x, back), plans: x.plans.filter((p) => p.customerId !== id || p.from !== plan.from) };
+      return {
+        write: (r) => (replaced ? r.saveCustomer(back, replaced) : r.undoPlan(back, plan.from)),
+        apply: () => (replaced ? putPlans(without, [replaced]) : without),
+        inverse: editCustomer(id, details, plan),
+      };
+    },
   };
 };
 

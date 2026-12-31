@@ -51,7 +51,9 @@ export function useSpeech(handlers: SpeechHandlers): Speech {
         maxAlternatives: 5,
         contextualStrings: s.names,
         requiresOnDeviceRecognition: s.onDevice,
-        androidIntentOptions: { EXTRA_MASK_OFFENSIVE_WORDS: false },
+        // Looked up by name in RecognizerIntent, where it exists from Android 13 on. Older phones would refuse to start.
+        // The other options are plain extras that the native code itself skips on older versions.
+        ...(Platform.OS === 'android' && Number(Platform.Version) >= 33 ? { androidIntentOptions: { EXTRA_MASK_OFFENSIVE_WORDS: false } } : {}),
       });
     } catch {
       finish('failed');

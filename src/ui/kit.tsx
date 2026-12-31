@@ -153,8 +153,8 @@ export function MonthGrid({ month, t, cell, onDay }: { month: MonthKey; t: Strin
 }
 
 /** A button with the date on it; tapping opens a month to choose from. */
-export function DateField({ label, value, onChange, today, min, max, t }: {
-  label: string; value: DateKey; onChange: (k: DateKey) => void; today: DateKey; min?: DateKey; max: DateKey; t: Strings;
+export function DateField({ label, value, onChange, today, min, max, blocked, t }: {
+  label: string; value: DateKey; onChange: (k: DateKey) => void; today: DateKey; min?: DateKey; max: DateKey; blocked?: (k: DateKey) => boolean; t: Strings;
 }) {
   const [month, setMonth] = useState<MonthKey | null>(null);
   const c = useColors();
@@ -174,7 +174,7 @@ export function DateField({ label, value, onChange, today, min, max, t }: {
           />
           <MonthGrid
             month={month} t={t} onDay={(k) => { onChange(k); setMonth(null); }}
-            cell={(k) => ({ look: k === value ? 'mark' : 'soft', disabled: k > max || (!!min && k < min) })}
+            cell={(k) => ({ look: k === value ? 'mark' : 'soft', disabled: k > max || (!!min && k < min) || !!blocked?.(k) })}
           />
         </View>
       )}

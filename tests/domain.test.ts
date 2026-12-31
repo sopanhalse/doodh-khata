@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  activeOn, addDays, addMonths, balancePaise, dayAmountPaise, daysInMonth, firstDay, isChanged, lastDay, mlOn, monthBill,
+  activeOn, addDays, addMonths, balancePaise, billStatus, dayAmountPaise, daysInMonth, firstDay, isChanged, lastDay, mlOn, monthBill,
   monthOf, openingMonth, planOn, resolveQuantity, toKey, totalMlOn, weekday,
 } from '../src/domain';
 import type { Customer, DayEntry, Ledger, Payment, Plan } from '../src/domain';
@@ -149,6 +149,24 @@ describe('monthBill', () => {
   });
 });
 
+describe('billStatus', () => {
+  const status = (payments: Payment[], today: string, month = '2026-01') => {
+    const l = simple({ payments });
+    return billStatus(l, monthBill(l, 'a', month, today), today);
+  };
+  it('counts only payments after the month and up to today', () => {
+    const payments = [payment('a', '2026-01-31', 6000), payment('a', '2026-02-01', 100_000), payment('a', '2026-03-05', 50_000)];
+    expect(status(payments, '2026-02-20')).toEqual({ laterPaidPaise: 100_000, remainingPaise: 80_000 });
+    expect(status(payments, '2026-03-05')).toEqual({ laterPaidPaise: 150_000, remainingPaise: 30_000 });
+    expect(status(payments, '2026-01-31')).toEqual({ laterPaidPaise: 0, remainingPaise: 180_000 });
+  });
+  it('asks nothing of a household that has paid or is in advance', () => {
+    expect(status([payment('a', '2026-02-02', 186_000)], '2026-02-20').remainingPaise).toBe(0);
+    expect(status([payment('a', '2026-02-02', 900_000)], '2026-02-20').remainingPaise).toBe(0);
+    expect(status([payment('a', '2026-01-02', 900_000)], '2026-02-20')).toEqual({ laterPaidPaise: 0, remainingPaise: 0 });
+  });
+});
+
 describe('opening balance', () => {
   const opened = (paise: number, part: Partial<Ledger> = {}) => simple({ customers: [customer('a', '2026-03-10', null, paise)], plans: [plan('a', '2026-03-10', 1000, 6000)], ...part });
   it('is owed from the start month on, and is not milk', () => {
@@ -234,6 +252,10 @@ describe('randomised ledgers', () => {
         for (let m = '2026-10'; m <= monthOf(today); m = addMonths(m, 1)) months.push(monthBill(l, c.id, m, today));
         const sum = (f: (b: (typeof months)[number]) => number) => months.reduce((s, b) => s + f(b), 0);
 
+        for (const b of months) {
+          const later = payments.filter((p) => p.customerId === c.id && p.date.slice(0, 7) > b.month && p.date <= today).reduce((s, p) => s + p.amountPaise, 0);
+          expect(billStatus(l, b, today)).toEqual({ laterPaidPaise: later, remainingPaise: Math.max(0, b.duePaise - later) });
+        }
         expect(sum((b) => b.ml)).toBe(ml);
         expect(sum((b) => b.milkPaise)).toBe(milk);
         expect(sum((b) => b.paidPaise)).toBe(paid);

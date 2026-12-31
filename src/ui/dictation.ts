@@ -44,31 +44,26 @@ function readHouse(text: string): string | null {
   return parts.map((w) => wordValue(w) ?? w).join(' ');
 }
 
-/** Turns what the recogniser heard into the text of one form field, or says why it cannot. Never a guess. */
+/** Turns what the recogniser heard into the text of one form field, or says why it cannot. Never a guess:
+ * only a name may come from a less likely alternative, to get it in Devanagari. A number may not. */
 export function dictate(field: DictatedField, alternatives: string[]): Dictated {
   const heard = alternatives[0] ?? '';
-  const first = <T,>(read: (s: string) => T | null): T | null => {
-    for (const a of alternatives) {
-      const v = read(a);
-      if (v !== null) return v;
-    }
-    return null;
-  };
   let value: string | null;
   switch (field) {
     case 'name':
       value = alternatives.find((a) => /[\u0904-\u0939]/.test(a) && !/[a-z]/i.test(a))?.trim() ?? null;
       break;
-    case 'house': value = first(readHouse); break;
-    case 'phone': value = first(readPhone); break;
+    case 'house': value = readHouse(heard); break;
+    case 'phone': value = readPhone(heard); break;
     case 'qty': {
-      const ml = first(readMl);
+      const ml = readMl(heard);
       value = ml === null ? null : litres(ml);
       break;
     }
     case 'opening':
     case 'rate': {
-      const paise = first((s) => (field === 'opening' && (wordValue(s.trim()) === 0 || digits(s.trim()) === '0') ? 0 : readPaise(s)));
+      const none = field === 'opening' && (wordValue(heard.trim()) === 0 || digits(heard.trim()) === '0');
+      const paise = none ? 0 : readPaise(heard);
       value = paise === null ? null : String(paise / 100);
       break;
     }

@@ -1,4 +1,4 @@
-import type { Customer, DateKey, MonthBill, MonthKey } from '@/domain/types';
+import type { BillStatus, Customer, DateKey, MonthBill, MonthKey } from '@/domain/types';
 import type { Strings } from '@/i18n';
 
 const trim = (n: number, scale: number, digits: number) => String(+(n / scale).toFixed(digits));
@@ -15,7 +15,8 @@ export function rupees(paise: number): string {
   const head = whole.slice(0, -3).replace(/\B(?=(\d{2})+$)/g, ',');
   return `₹${head ? `${head},` : ''}${whole.slice(-3)}${rest ? `.${String(rest).padStart(2, '0')}` : ''}`;
 }
-export const signed = (paise: number) => (paise < 0 ? '−' : '') + rupees(paise);
+/** Who owes whom, in words. A minus sign is easily missed. */
+export const owes = (paise: number, t: Strings) => (paise > 0 ? t.due : paise < 0 ? t.adv : t.clear);
 
 export const dayMonth = (k: DateKey, t: Strings) => `${+k.slice(8)} ${t.months[+k.slice(5, 7) - 1]}`;
 export const monthYear = (m: MonthKey, t: Strings) => `${t.months[+m.slice(5, 7) - 1]} ${m.slice(0, 4)}`;
@@ -50,14 +51,24 @@ export function spokenLitres(ml: number, t: Strings): string {
   return litres(ml);
 }
 
-export function billText(c: Customer, b: MonthBill, t: Strings): string {
+export interface BillLine { label: string; value: string; total?: boolean }
+/** One bill for the screen and for WhatsApp. The last line asks only for what is still open today. */
+export function billLines(b: MonthBill, s: BillStatus, t: Strings): BillLine[] {
+  const later = s.laterPaidPaise > 0;
+  const total = later || b.duePaise === 0
+    ? { label: s.remainingPaise > 0 ? t.due : t.clear, value: rupees(s.remainingPaise) }
+    : { label: owes(b.duePaise, t), value: rupees(b.duePaise) };
   return [
-    `${t.bill}, ${monthYear(b.month, t)}`,
-    c.name,
-    `${t.milk}: ${qty(b.ml, t)}`,
-    `${t.month}: ${rupees(b.milkPaise)}`,
-    `${t.prev}: ${signed(b.previousPaise)}`,
-    `${t.paid}: ${rupees(b.paidPaise)}`,
-    `${b.duePaise < 0 ? t.adv : t.due}: ${rupees(b.duePaise)}`,
-  ].join('\n');
+    { label: t.milk, value: qty(b.ml, t) },
+    { label: t.month, value: rupees(b.milkPaise) },
+    { label: b.previousPaise < 0 ? t.prevAdv : t.prev, value: rupees(b.previousPaise) },
+    { label: t.paid, value: rupees(b.paidPaise) },
+    ...(later ? [
+      { label: b.duePaise < 0 ? t.endAdv : t.endDue, value: rupees(b.duePaise) },
+      { label: t.laterPaid, value: rupees(s.laterPaidPaise) },
+    ] : []),
+    { ...total, total: true },
+  ];
 }
+export const billText = (c: Customer, b: MonthBill, s: BillStatus, t: Strings): string =>
+  [`${t.bill}, ${monthYear(b.month, t)}`, c.name, ...billLines(b, s, t).map((x) => `${x.label}: ${x.value}`)].join('\n');

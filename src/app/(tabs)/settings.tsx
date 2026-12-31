@@ -15,7 +15,7 @@ import { MIC_RISE, TAB_BAR, useColors } from '@/ui/theme';
 import { useToast } from '@/ui/toast';
 
 export default function Settings() {
-  const { ledger, today, lang, t, setLang, lastBackup, backupDue, markBackup, listVoiceLog } = useLedger();
+  const { ledger, today, lang, t, setLang, lastBackup, backupDue, listVoiceLog } = useLedger();
   const { sheet, open } = useSheets();
   const { show } = useToast();
   const router = useRouter();
@@ -33,7 +33,7 @@ export default function Settings() {
       console.error(e);
       return show({ text: t.fileFail, error: true });
     }
-    await markBackup();
+    open({ k: 'backupSent' }); // the share sheet does not tell whether anything was sent
   });
   const restore = () => once(async () => {
     try {

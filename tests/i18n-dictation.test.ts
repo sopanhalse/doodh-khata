@@ -27,6 +27,10 @@ describe('dictation into the customer form', () => {
     expect(['पाचशे', 'पाँच सौ रुपये', '1,250', 'शून्य', '0'].map((x) => get('opening', x))).toEqual(['500', '500', '1250', '0', '0']);
     expect(get('rate', 'शून्य')).toBe('! number');
   });
+  it('takes a number only from the most likely reading', () => {
+    expect(get('rate', 'साठ पासष्ट', 'साठ')).toBe('! number');
+    expect(get('qty', 'दीड', 'दोन')).toBe('1.5');
+  });
   it('fills a phone only with exactly 10 digits', () => {
     expect(get('phone', '98765 43210')).toBe('9876543210');
     expect(get('phone', '९८७६५४३२१०')).toBe('9876543210');

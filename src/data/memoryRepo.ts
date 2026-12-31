@@ -1,4 +1,4 @@
-import type { Ledger, Plan, VoiceLogRow } from '@/domain/types';
+import type { Customer, Ledger, Plan, VoiceLogRow } from '@/domain/types';
 import { createQueue, VOICE_LOG_LIMIT, type Repo } from './repo';
 import {
   checkCustomer, checkDate, checkEntry, checkId, checkLedger, checkPayment, checkPlan, checkVoiceLog, DataError,
@@ -67,6 +67,11 @@ export function createMemoryRepo(store: TextStore): Repo {
     if (!c) throw new DataError('Customer not found');
     c.endDate = endDate;
   };
+  const putCustomer = (l: Ledger, c: Customer) => {
+    const i = l.customers.findIndex((x) => x.id === c.id);
+    if (i < 0) l.customers.push(c);
+    else l.customers[i] = c;
+  };
   const putPlan = (l: Ledger, p: Plan) => {
     // A reused id with another date stays in the list and fails the duplicate check in write().
     l.plans = l.plans.filter((x) => !(x.customerId === p.customerId && x.from === p.from));
@@ -88,10 +93,16 @@ export function createMemoryRepo(store: TextStore): Repo {
       const p = plan === null ? null : checkPlan(plan);
       if (p && p.customerId !== c.id) throw new DataError('Plan belongs to another customer');
       await write(({ ledger: l }) => {
-        const i = l.customers.findIndex((x) => x.id === c.id);
-        if (i < 0) l.customers.push(c);
-        else l.customers[i] = c;
+        putCustomer(l, c);
         if (p) putPlan(l, p);
+      });
+    },
+    async undoPlan(customer, from) {
+      const c = checkCustomer(customer);
+      checkDate(from);
+      await write(({ ledger: l }) => {
+        putCustomer(l, c);
+        l.plans = l.plans.filter((x) => !(x.customerId === c.id && x.from === from));
       });
     },
     async endCustomer(id, endDate) {

@@ -167,11 +167,10 @@ export function LedgerProvider({ children }: { children: ReactNode }) {
       try {
         await repo.current!.addVoiceLog({ ...row, id: newId(), at: new Date().toISOString(), lang: lang ?? 'mr' });
       } catch (e) {
-        console.error(e);
-        await recover();
+        console.error(e); // only a help for improving recognition: the ledger itself is not affected
       }
     });
-  }, [enqueue, lang, recover]);
+  }, [enqueue, lang]);
   const listVoiceLog = useCallback(() => enqueue(() => repo.current!.listVoiceLog()), [enqueue]);
 
   const reference = lastBackup ?? since;

@@ -1,5 +1,5 @@
 import { addDays, daysInclusive, firstDay, lastDay, monthOf } from './dates';
-import type { Customer, DateKey, DayEntry, Id, Ledger, MonthBill, MonthKey, ParsedAction, Payment, Plan } from './types';
+import type { BillStatus, Customer, DateKey, DayEntry, Id, Ledger, MonthBill, MonthKey, ParsedAction, Payment, Plan } from './types';
 
 /** Largest quantity accepted for one customer on one day. */
 export const MAX_DAY_ML = 50_000;
@@ -164,6 +164,13 @@ export function monthBill(l: Ledger, customerId: Id, month: MonthKey, today: Dat
     paidPaise,
     duePaise: previousPaise + milk.paise - paidPaise,
   };
+}
+
+/** Payments since the month settle its bill first, so a household that has paid is not asked again. */
+export function billStatus(l: Ledger, bill: MonthBill, today: DateKey): BillStatus {
+  const after = addDays(lastDay(bill.month), 1);
+  const laterPaidPaise = after <= today ? paidBetween(l, bill.customerId, after, today) : 0;
+  return { laterPaidPaise, remainingPaise: Math.max(0, bill.duePaise - laterPaidPaise) };
 }
 
 export function balancePaise(l: Ledger, customerId: Id, today: DateKey): number {

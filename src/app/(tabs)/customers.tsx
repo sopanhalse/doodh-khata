@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react';
 import { FlatList, Pressable, View } from 'react-native';
 import { balancePaise, type Customer } from '@/domain';
 import { currentPlan } from '@/ui/changes';
-import { dayMonth, qty, rupees } from '@/ui/format';
+import { dayMonth, owes, qty, rupees } from '@/ui/format';
 import { Head } from '@/ui/Head';
 import { Btn, Input, Page, Txt } from '@/ui/kit';
 import { useLedger } from '@/ui/ledger';
@@ -33,11 +33,14 @@ export default function Customers() {
         accessibilityRole="button" onPress={() => router.navigate({ pathname: '/customer/[id]', params: { id: x.id } })}
         style={({ pressed }) => ({ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 8, marginHorizontal: 16, minHeight: 64, paddingVertical: 9, borderBottomWidth: 1, borderColor: c.line, opacity: pressed ? 0.6 : 1 })}
       >
-        <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 150 }}>
+        <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 130 }}>
           <Txt kind="b" style={{ fontSize: 18 }}>{x.name}</Txt>
           <Txt kind="small">{t.house} {x.house || '–'} · {note}</Txt>
         </View>
-        <Txt kind="b">{balance < 0 ? t.adv : t.bal} {rupees(balance)}</Txt>
+        <View style={{ alignItems: 'flex-end' }}>
+          <Txt kind="b">{rupees(balance)}</Txt>
+          <Txt kind="small">{owes(balance, t)}</Txt>
+        </View>
       </Pressable>
     );
   };

@@ -67,6 +67,13 @@ export interface MonthBill {
   /** previous + milk - paid. Negative = advance. */
   duePaise: number;
 }
+/** What happened to a month's bill after the month ended. */
+export interface BillStatus {
+  /** Received after the month, up to today. */
+  laterPaidPaise: number;
+  /** Still to collect for this bill, never negative. Later milk is not part of it. */
+  remainingPaise: number;
+}
 /** Parser output. Never a guess: ambiguity is returned, not resolved. */
 export type ParseError = 'empty' | 'not_understood' | 'many_days' | 'need_amount';
 export type ParsedAction =

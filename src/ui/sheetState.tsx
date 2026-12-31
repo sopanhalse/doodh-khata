@@ -10,6 +10,7 @@ export type Sheet =
   | { k: 'stop'; id: Id }
   | { k: 'restart'; id: Id }
   | { k: 'bill'; id: Id; month: MonthKey }
+  | { k: 'backupSent' }
   | { k: 'restore'; ledger: Ledger; createdAt: string | null };
 
 interface Value {

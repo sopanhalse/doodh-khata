@@ -11,6 +11,8 @@ export interface Repo {
    * is refused, because it would silently change earlier bills.
    */
   saveCustomer(c: Customer, plan: Plan | null): Promise<void>;
+  /** Undo of a new plan: saves the customer and deletes its plan that starts on that day, together. */
+  undoPlan(c: Customer, from: DateKey): Promise<void>;
   /** Rejects if the customer does not exist. */
   endCustomer(id: Id, endDate: DateKey): Promise<void>;
   /** Removes endDate and nothing else: the undo of endCustomer. Rejects if the customer does not exist. */

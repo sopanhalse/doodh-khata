@@ -698,6 +698,14 @@ export function parseCommand(text: string, customers: Customer[]): ParseResult {
   const paidWithoutUnit = !money && has('gave') && n !== undefined && !inMl && !inLitres && !hasMore && !hasLess;
   if (paidWithoutUnit && n.value * 1000 <= MAX_ML) return refuse('not_understood');
 
+  // "दोनशे रुपयांचे दूध" and "दो सौ रुपये का दूध" order milk worth that much; "पन्नासचे", "पचास का" likewise.
+  // The rate is not known here and "दुधाचे पाचशे रुपये" looks nearly the same, so milk and money together are refused.
+  const milkSaid = ts.some((t) => /^(दूध|दुध|milk)/.test(t));
+  const worth = (i: number) => /^(का|की|के)$/.test(ts[i] ?? '');
+  if ((money || paidWithoutUnit) && milkSaid) return refuse('not_understood');
+  if (ts.some((t) => /^(रुपयांच|रुपयाच|पैशांच|पैशाच)/.test(t))) return refuse('not_understood');
+  if (n && (worth(n.end) || (ROLES.money.has(next) && worth(n.end + 1)))) return refuse('not_understood');
+
   if (money || paidWithoutUnit) {
     if (hasNo || hasMore || hasLess || has('usual') || has('than') || inMl || inLitres) return refuse('not_understood');
     if (ts.some((t) => WANT.has(t)) || day === 'tomorrow') return refuse('not_understood');

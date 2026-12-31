@@ -132,6 +132,18 @@ describe.each<[string, () => Repo]>([
     await expect(repo.endCustomer('a', '2026-02-30')).rejects.toThrow();
   });
 
+  it('undoes a plan and the customer details together', async () => {
+    const repo = open();
+    await repo.replaceAll(sample());
+    await repo.undoPlan(customer('a', { name: 'आधीचे' }), '2026-02-01');
+    const l = await repo.load();
+    expect(l.customers[0]!.name).toBe('आधीचे');
+    expect(l.plans.map((p) => p.id)).toEqual(['p1', 'p3']);
+    await expect(repo.undoPlan(customer('a', { name: ' ' }), '2026-01-01')).rejects.toThrow();
+    await expect(repo.undoPlan(customer('a'), '2026-02-30')).rejects.toThrow();
+    expect(await repo.load()).toEqual(l);
+  });
+
   it('restarts a customer: plans, cleared days and end date together', async () => {
     const repo = open();
     await repo.replaceAll(sample());
@@ -410,6 +422,18 @@ describe('SQLite storage', () => {
       expect((await repo.load()).customers[1]!.endDate).toBeNull();
     },
   );
+
+  it.each(['DELETE FROM plans', 'COMMIT'])('rolls undoPlan back if it fails at %s', async (step) => {
+    let broken = false;
+    const repo = createSqlRepo(driverFor(memoryDb(), (sql) => {
+      if (broken && sql.startsWith(step)) throw new Error('disk full');
+    }));
+    await repo.replaceAll(sample());
+    broken = true;
+    await expect(repo.undoPlan(customer('a', { name: 'X' }), '2026-02-01')).rejects.toThrow('disk full');
+    broken = false;
+    expect(await repo.load()).toEqual(sample());
+  });
 
   it('restores a large ledger', async () => {
     const big: Ledger = { ...empty, customers: [], entries: [] };

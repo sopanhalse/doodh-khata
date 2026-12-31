@@ -1,10 +1,10 @@
 import * as Linking from 'expo-linking';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Pressable, View } from 'react-native';
-import { addDays, planOn, resolveQuantity, type Customer, type DateKey, type Id, type ParsedAction, type ParsedDay } from '@/domain';
+import { addDays, planOn, resolveQuantity, type Customer, type DateKey, type Id } from '@/domain';
 import type { Strings } from '@/i18n';
-import { parseCommand } from '@/voice/parser';
 import { speak, stopSpeaking } from '@/voice/speak';
+import { understand, type Command } from '@/voice/understand';
 import { useSpeech } from '@/voice/useSpeech';
 import { addPayment, newId, setDay, type Op } from './changes';
 import { dayMonth, litres, qty, rupees, spokenLitres } from './format';
@@ -15,7 +15,6 @@ import type { SpeechError } from './speechTypes';
 import { useColors } from './theme';
 
 type VoiceError = keyof Strings['err'];
-interface Command { action: ParsedAction; day: ParsedDay; ids: Id[] }
 type Act = { id: Id; date: DateKey } & ({ type: 'quantity'; ml: number } | { type: 'payment'; amountPaise: number });
 type State =
   | { k: 'listening'; heard: string }
@@ -92,24 +91,17 @@ export function VoiceSheet() {
     );
   };
 
-  const understand = (alternatives: string[]) => {
-    const read = alternatives.map((heard): { heard: string; rank: number; cmd?: Command; err?: VoiceError } => {
-      const r = parseCommand(heard, customers);
-      if (!r.ok) return { heard, rank: 5, err: r.error };
-      if (r.action.type === 'payment' && r.day === 'tomorrow') return { heard, rank: 4, err: 'pay_later' };
-      const cmd = { action: r.action, day: r.day, ids: r.customerIds.filter((id) => possible(r, id)) };
-      if (r.customerIds.length && !cmd.ids.length) return { heard, rank: 2, err: 'no_plan' };
-      return { heard, rank: cmd.ids.length === 1 ? 0 : cmd.ids.length ? 1 : 3, cmd };
-    });
-    const best = read.reduce((a, b) => (b.rank < a.rank ? b : a));
-    if (best.cmd) proceed(best.cmd, best.heard);
-    else fail(best.heard, best.err ?? 'not_understood');
+  const hear = (alternatives: string[]) => {
+    const heard = alternatives[0] ?? '';
+    const r = understand(alternatives, customers, possible);
+    if (r.ok) proceed(r.command, heard);
+    else fail(heard, r.error);
   };
 
   // ---------- microphone ----------
   const speech = useSpeech({
     onPartial: (heard) => setState((s) => (s.k === 'listening' ? { k: 'listening', heard } : s)),
-    onResult: understand,
+    onResult: hear,
     onError: (e: SpeechError) => fail('', e),
   });
   const names = useMemo(() => {
@@ -149,7 +141,7 @@ export function VoiceSheet() {
     speech.cancel();
     stopSpeaking();
     setText('');
-    understand([value]);
+    hear([value]);
   };
   const reject = () => {
     if (pending.current) logVoice({ ...pending.current, outcome: 'rejected' });

@@ -4,10 +4,10 @@ import { useRouter } from 'expo-router';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { BackHandler, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { addDays, isChanged, mlOn, monthBill, toKey, type Customer, type DateKey, type Ledger, type MonthKey } from '@/domain';
+import { addDays, balancePaise, billStatus, isChanged, mlOn, monthBill, planOn, toKey, type Customer, type DateKey, type Ledger, type MonthKey } from '@/domain';
 import { sendBackup } from './backup';
-import { addCustomer, currentPlan, editCustomer, endCustomer, hasHistory, MAX_ML, maxDate, newId, removeCustomer, replaceAll, restartCustomer, setDay, stepDay } from './changes';
-import { billText, dayMonth, litres, monthYear, parsePhone, parseScaled, qty, rupees, signed } from './format';
+import { addCustomer, currentPlan, editCustomer, endCustomer, hasHistory, isBreak, MAX_ML, maxDate, newId, nextChange, removeCustomer, replaceAll, restartCustomer, setDay, stepDay, type Op } from './changes';
+import { billLines, billText, dayMonth, litres, monthYear, owes, parsePhone, parseScaled, qty, rupees } from './format';
 import { Btn, DateField, dayWord, Field, half, Pair, Stepper, through, Txt, useBusy } from './kit';
 import { useLedger } from './ledger';
 import { useSheets } from './sheetState';
@@ -34,6 +34,7 @@ export function Sheets() {
     case 'stop': return <Frame><StopSheet customer={customer!} /></Frame>;
     case 'restart': return <Frame><RestartSheet customer={customer!} /></Frame>;
     case 'bill': return <Frame><BillSheet customer={customer!} month={sheet.month} /></Frame>;
+    case 'backupSent': return <Frame><SentQuestion onAnswer={close} /></Frame>;
     case 'restore': return <Frame><RestoreSheet next={sheet.ledger} createdAt={sheet.createdAt} /></Frame>;
   }
 }
@@ -101,9 +102,14 @@ function EditSheet({ customer }: { customer: Customer | null }) {
   const lastRate = ledger.plans[ledger.plans.length - 1]?.ratePaisePerLitre;
   const [f, setF] = useState({
     name: customer?.name ?? '', house: customer?.house ?? '', phone: customer?.phone ?? '', alias: customer?.alias ?? '',
-    qty: plan ? litres(plan.usualMl) : '1',
-    rate: plan ? String(plan.ratePaisePerLitre / 100) : lastRate ? String(lastRate / 100) : '',
-  });
+    // null = not touched: follows the plan of the chosen day
+    qty: plan ? null : '1',
+    rate: plan ? null : lastRate ? String(lastRate / 100) : '',
+  } as { name: string; house: string; phone: string; alias: string; qty: string | null; rate: string | null });
+  // From which day a new quantity or rate counts. Later days only while the start (or restart) is still ahead.
+  const earliest = plan && customer ? maxDate(maxDate(today, customer.startDate), plan.from) : today;
+  const [from, setFrom] = useState(earliest);
+  const [review, setReview] = useState<{ op: Op; after: number } | null>(null);
   const [opening, setOpening] = useState(customer?.openingPaise ? String(Math.abs(customer.openingPaise) / 100) : '');
   const [advance, setAdvance] = useState((customer?.openingPaise ?? 0) < 0);
   const [start, setStart] = useState(today);
@@ -157,10 +163,13 @@ function EditSheet({ customer }: { customer: Customer | null }) {
   const quiet = () => { if (mic?.on) { speech.cancel(); setMic(null); } };
 
   const ended = !!customer?.endDate;
-  const from = plan && customer ? maxDate(maxDate(today, customer.startDate), plan.from) : today;
 
-  const usualMl = parseScaled(f.qty, 1000);
-  const rate = parseScaled(f.rate, 100);
+  const planThen = customer && !ended ? planOn(ledger, customer.id, from) : null;
+  const next = customer && nextChange(ledger, customer.id, from);
+  const qtyText = f.qty ?? (planThen ? litres(planThen.usualMl) : '');
+  const rateText = f.rate ?? (planThen ? String(planThen.ratePaisePerLitre / 100) : '');
+  const usualMl = parseScaled(qtyText, 1000);
+  const rate = parseScaled(rateText, 100);
   const badQty = !usualMl || usualMl > MAX_ML;
   const openingSize = opening.trim() ? parseScaled(opening, 100) : 0;
   const badOpening = openingSize === null || openingSize > 1_000_000_000;
@@ -172,16 +181,48 @@ function EditSheet({ customer }: { customer: Customer | null }) {
     if (!details.name || (!ended && (badQty || badRate))) return setError(t.bad);
     if (phone === null) return setError(t.badPhone);
     if (badOpening) return setError(t.badOpening);
+    if (customer && !ended && (!planThen || isBreak(ledger, customer.id, from))) return setError(t.inBreak);
     once(async () => {
       let ok: boolean;
       if (!customer) ok = await run(addCustomer({ id: newId(), ...details, startDate: start, endDate: null }, usualMl!, rate!), `${details.name}: ${t.saved}`);
       else {
-        const same = ended || (plan?.usualMl === usualMl && plan?.ratePaisePerLitre === rate);
-        ok = await run(editCustomer(customer.id, details, same ? null : { from, usualMl: usualMl!, ratePaisePerLitre: rate! }));
+        const same = ended || (planThen?.usualMl === usualMl && planThen?.ratePaisePerLitre === rate);
+        const op = editCustomer(customer.id, details, same ? null : { from, usualMl: usualMl!, ratePaisePerLitre: rate! });
+        if (!same && from < today) {
+          const changed = op(ledger)?.apply(ledger);
+          if (changed) setReview({ op, after: balancePaise(changed, customer.id, today) });
+          return;
+        }
+        ok = await run(op);
       }
       if (ok) close();
     });
   };
+  /** Up to and including which day a change for `from` counts. */
+  const planNote = next ? t.fromUntil(dayMonth(from, t), dayMonth(addDays(next, -1), t))
+    : from === today ? t.fromNote : from < today ? t.fromPast(dayMonth(from, t)) : t.fromLater(dayMonth(from, t));
+
+  if (review && customer) {
+    const line = (label: string, paise: number) => (
+      <View style={{ backgroundColor: c.soft, borderRadius: 12, padding: 12 }}>
+        <Txt>{label}</Txt>
+        <Txt kind="h2">{rupees(paise)} <Txt kind="b">{owes(paise, t)}</Txt></Txt>
+      </View>
+    );
+    return (
+      <>
+        <Txt kind="h2" accessibilityRole="header">{t.review}</Txt>
+        <Txt kind="b">{customer.name}: {qty(usualMl ?? 0, t)} · {rupees(rate ?? 0)}/{t.lit}</Txt>
+        <Txt>{planNote}</Txt>
+        {line(t.before, balancePaise(ledger, customer.id, today))}
+        {line(t.after, review.after)}
+        <Pair>
+          <Btn label={t.sentNo} tone="danger" disabled={busy} style={half} onPress={() => setReview(null)} />
+          <Btn label={t.change} tone="go" disabled={busy} style={half} onPress={() => once(async () => { if (await run(review.op)) close(); })} />
+        </Pair>
+      </>
+    );
+  }
   return (
     <>
       <Txt kind="h2" accessibilityRole="header">{customer ? t.edit : t.add}</Txt>
@@ -190,15 +231,23 @@ function EditSheet({ customer }: { customer: Customer | null }) {
       <Field mic={micFor('phone', t.phone)} note={noteFor('phone')} onFocus={quiet} label={t.phone} value={f.phone} onChangeText={set('phone')} keyboardType="phone-pad" maxLength={18} error={!!error && parsePhone(f.phone) === null} />
       {!ended && (
         <>
-          <Field mic={micFor('qty', t.qty)} note={noteFor('qty')} onFocus={quiet} label={t.qty} value={f.qty} onChangeText={set('qty')} keyboardType="decimal-pad" maxLength={6} error={!!error && badQty} />
-          <Field mic={micFor('rate', t.rate)} note={noteFor('rate')} onFocus={quiet} label={t.rate} value={f.rate} onChangeText={set('rate')} keyboardType="decimal-pad" maxLength={7} error={!!error && badRate} />
+          <Field mic={micFor('qty', t.qty)} note={noteFor('qty')} onFocus={quiet} label={t.qty} value={qtyText} onChangeText={set('qty')} keyboardType="decimal-pad" maxLength={6} error={!!error && badQty} />
+          <Field mic={micFor('rate', t.rate)} note={noteFor('rate')} onFocus={quiet} label={t.rate} value={rateText} onChangeText={set('rate')} keyboardType="decimal-pad" maxLength={7} error={!!error && badRate} />
         </>
       )}
-      {customer && !ended && <Txt kind="small">{from === today ? t.fromNote : t.fromLater(dayMonth(from, t))}</Txt>}
+      {customer && !ended && (
+        <>
+          <DateField
+            label={t.planFrom} value={from} onChange={(k) => { setError(null); setFrom(k); }} today={today} min={customer.startDate} max={earliest} t={t}
+            blocked={(k) => isBreak(ledger, customer.id, k)}
+          />
+          <Txt kind="small">{planNote}</Txt>
+        </>
+      )}
       {!customer && <DateField label={t.startDate} value={start} onChange={setStart} today={today} min={addDays(today, -366)} max={addDays(today, 31)} t={t} />}
       <Field mic={micFor('opening', t.opening)} note={noteFor('opening')} onFocus={quiet} label={t.opening} value={opening} onChangeText={changeOpening} keyboardType="decimal-pad" maxLength={10} placeholder="0" error={!!error && badOpening} />
       <View accessibilityRole="radiogroup"><Pair>
-        {[false, true].map((x) => <Btn key={String(x)} radio={advance === x} label={x ? t.openingAdvance : t.openingOwes} tone={advance === x ? 'go' : 'soft'} style={half} onPress={() => setAdvance(x)} />)}
+        {[false, true].map((x) => <Btn key={String(x)} radio={advance === x} label={x ? t.adv : t.due} tone={advance === x ? 'go' : 'soft'} style={half} onPress={() => setAdvance(x)} />)}
       </Pair></View>
       <Txt kind="small">{t.openingNote(dayWord(customer?.startDate ?? start, today, t))}</Txt>
       <Field onFocus={quiet} label={t.alias} value={f.alias} onChangeText={set('alias')} maxLength={80} />
@@ -265,7 +314,8 @@ function BillSheet({ customer, month }: { customer: Customer; month: MonthKey })
   const { show } = useToast();
   const c = useColors();
   const b = monthBill(ledger, customer.id, month, today);
-  const text = billText(customer, b, t);
+  const status = billStatus(ledger, b, today);
+  const text = billText(customer, b, status, t);
   const line = (label: string, value: string, last = false) => (
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', columnGap: 12, paddingVertical: 7, borderBottomWidth: last ? 0 : 1, borderColor: c.line }}>
       <Txt kind={last ? 'b' : 'r'} style={last && { fontSize: 21, lineHeight: 30 }}>{label}</Txt>
@@ -286,11 +336,7 @@ function BillSheet({ customer, month }: { customer: Customer; month: MonthKey })
         <Txt kind="h2" accessibilityRole="header">{t.bill}</Txt>
         <Txt>{monthYear(month, t)}</Txt>
         {line(customer.name, `${t.house} ${customer.house || '–'}`)}
-        {line(t.milk, qty(b.ml, t))}
-        {line(t.month, rupees(b.milkPaise))}
-        {line(t.prev, signed(b.previousPaise))}
-        {line(t.paid, rupees(b.paidPaise))}
-        {line(b.duePaise < 0 ? t.adv : t.due, rupees(b.duePaise), true)}
+        {billLines(b, status, t).map((x) => <View key={x.label}>{line(x.label, x.value, x.total)}</View>)}
       </View>
       <Btn label={t.wa} tone="go" onPress={send} />
       <Btn label={t.copy} onPress={copy} />
@@ -298,11 +344,28 @@ function BillSheet({ customer, month }: { customer: Customer; month: MonthKey })
   );
 }
 
+/** The phone never says whether a shared file was really sent, so only the vendor's yes counts as a backup. */
+function SentQuestion({ onAnswer }: { onAnswer: (sent: boolean) => void }) {
+  const { t, markBackup } = useLedger();
+  const [busy, once] = useBusy();
+  return (
+    <>
+      <Txt kind="h2" accessibilityRole="header">{t.sentQ}</Txt>
+      <Txt>{t.sentHint}</Txt>
+      <Pair>
+        <Btn label={t.sentNo} tone="danger" disabled={busy} style={half} onPress={() => onAnswer(false)} />
+        <Btn label={t.sentYes} tone="go" disabled={busy} style={half} onPress={() => once(async () => { await markBackup(); onAnswer(true); })} />
+      </Pair>
+    </>
+  );
+}
+
 function RestoreSheet({ next, createdAt }: { next: Ledger; createdAt: string | null }) {
-  const { ledger, today, t, run, markBackup } = useLedger();
+  const { ledger, today, t, run } = useLedger();
   const { close } = useSheets();
   const { show } = useToast();
   const c = useColors();
+  const [asking, setAsking] = useState(false);
   const [safe, setSafe] = useState(ledger.customers.length === 0);
   const [busy, once] = useBusy();
   const last = [...next.entries, ...next.payments].map((x) => x.date).filter((d) => d <= today).sort().pop();
@@ -315,9 +378,9 @@ function RestoreSheet({ next, createdAt }: { next: Ledger; createdAt: string | n
       console.error(e);
       return show({ text: t.fileFail, error: true });
     }
-    setSafe(true);
-    await markBackup();
+    setAsking(true);
   });
+  if (asking) return <SentQuestion onAnswer={(sent) => { setAsking(false); if (sent) setSafe(true); }} />;
   return (
     <>
       <Txt kind="h2" accessibilityRole="header">{t.restore}</Txt>
