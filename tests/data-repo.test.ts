@@ -1,7 +1,8 @@
-import Database from 'better-sqlite3';
+/// <reference types="node" />
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Customer, Ledger, Payment, Plan, VoiceLogRow } from '@/domain/types';
 import { makeBackup, readBackup } from '@/data/backup';
@@ -13,8 +14,16 @@ import { createSqlRepo } from '@/data/sqlRepo';
 
 const tick = () => new Promise<void>((resolve) => setImmediate(resolve));
 
+/** Node's built-in SQLite, so installing the project never has to compile anything. */
+class Database extends DatabaseSync {
+  pragma(text: string): unknown {
+    const row = this.prepare(`PRAGMA ${text}`).get() as Record<string, unknown> | undefined;
+    return row && Object.values(row)[0];
+  }
+}
+
 /** Every call yields first, like the native bridge, so badly serialised calls would really interleave. */
-function driverFor(db: Database.Database, before: (sql: string) => void = () => undefined): Driver {
+function driverFor(db: Database, before: (sql: string) => void = () => undefined): Driver {
   const exec = async (sql: string) => {
     await tick();
     before(sql);
@@ -25,12 +34,12 @@ function driverFor(db: Database.Database, before: (sql: string) => void = () => 
     async run(sql, params = []) {
       await tick();
       before(sql);
-      return db.prepare(sql).run(...params).changes;
+      return Number(db.prepare(sql).run(...params).changes);
     },
     async all<T>(sql: string, params: (string | number | null)[] = []) {
       await tick();
       before(sql);
-      return db.prepare(sql).all(...params) as T[];
+      return db.prepare(sql).all(...params).map((row) => ({ ...row })) as T[];
     },
     transaction: (fn) => runTransaction(exec, fn),
   };
@@ -312,13 +321,13 @@ describe('SQLite storage', () => {
     const file = dbFile();
     const first = new Database(file);
     await createSqlRepo(driverFor(first)).replaceAll(sample());
-    expect(first.pragma('user_version', { simple: true })).toBe(migrations.length);
+    expect(first.pragma('user_version')).toBe(migrations.length);
     first.close();
     const second = new Database(file);
     expect(await createSqlRepo(driverFor(second)).load()).toEqual(sample());
-    expect(second.pragma('journal_mode', { simple: true })).toBe('wal');
-    expect(second.pragma('foreign_keys', { simple: true })).toBe(1);
-    expect(second.pragma('synchronous', { simple: true })).toBe(2);
+    expect(second.pragma('journal_mode')).toBe('wal');
+    expect(second.pragma('foreign_keys')).toBe(1);
+    expect(second.pragma('synchronous')).toBe(2);
     second.close();
   });
 
@@ -326,7 +335,7 @@ describe('SQLite storage', () => {
     const db = memoryDb();
     await createSqlRepo(driverFor(db)).replaceAll(sample());
     await prepare(driverFor(db), [...migrations, 'ALTER TABLE customers ADD COLUMN note TEXT']);
-    expect(db.pragma('user_version', { simple: true })).toBe(migrations.length + 1);
+    expect(db.pragma('user_version')).toBe(migrations.length + 1);
     expect(db.prepare('SELECT count(*) AS n FROM customers WHERE note IS NULL').get()).toEqual({ n: 2 });
   });
 
@@ -336,7 +345,7 @@ describe('SQLite storage', () => {
     await createSqlRepo(driver).replaceAll(sample());
     const broken = 'CREATE TABLE extra (x); DELETE FROM entries; SELECT * FROM missing;';
     await expect(prepare(driver, [...migrations, broken])).rejects.toThrow();
-    expect(db.pragma('user_version', { simple: true })).toBe(migrations.length);
+    expect(db.pragma('user_version')).toBe(migrations.length);
     expect(db.prepare("SELECT * FROM sqlite_master WHERE name = 'extra'").all()).toEqual([]);
     expect(await createSqlRepo(driver).load()).toEqual(sample());
   });
@@ -395,7 +404,7 @@ describe('SQLite storage', () => {
       const next = sample();
       next.customers[0]!.name = 'Changed';
       await expect(repo.replaceAll(next)).rejects.toThrow('disk full');
-      expect(db.inTransaction).toBe(false);
+      expect(db.isTransaction).toBe(false);
       broken = false;
       expect(await repo.load()).toEqual(sample());
       await repo.setEntry({ customerId: 'a', date: '2026-01-10', ml: 5 });
@@ -415,7 +424,7 @@ describe('SQLite storage', () => {
       broken = true;
       const plans = [plan('z', 'b', { from: '2026-03-01', usualMl: 0 }), plan('n', 'b', { from: '2026-03-10' })];
       await expect(repo.restartCustomer('b', plans, ['2026-01-02'])).rejects.toThrow('disk full');
-      expect(db.inTransaction).toBe(false);
+      expect(db.isTransaction).toBe(false);
       broken = false;
       expect(await repo.load()).toEqual(sample());
       await repo.restartCustomer('b', plans, ['2026-01-02']);

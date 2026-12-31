@@ -8,7 +8,7 @@ Built with Expo SDK 58 (React Native 0.88), TypeScript and Expo Router. If you k
 
 ## Requirements
 
-- Node.js 22.13 or newer
+- Node.js 22.16 or newer (the tests use its built-in SQLite)
 - An Android phone (Android 7 or newer) and a USB cable
 - For building on your own computer: JDK 17 and Android Studio with Android SDK Platform 37. Set `JAVA_HOME` and `ANDROID_HOME`, and add `$ANDROID_HOME/platform-tools` to `PATH`. Step by step: <https://docs.expo.dev/get-started/set-up-your-environment/> (choose Android, physical device, development build, local).
 - For building in the cloud instead: only a free Expo account (<https://expo.dev/signup>)
