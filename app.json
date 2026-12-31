@@ -1,11 +1,11 @@
 {
   "expo": {
-    "name": "doodh-khata",
+    "name": "Doodh Khata",
     "slug": "doodh-khata",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": true
     },
@@ -16,10 +16,27 @@
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "package": "com.example.doodhkhata"
     },
     "web": {
-      "favicon": "./assets/favicon.png"
-    }
+      "favicon": "./assets/favicon.png",
+      "bundler": "metro",
+      "output": "single"
+    },
+    "plugins": [
+      "expo-sqlite",
+      "expo-router",
+      "expo-sharing",
+      "expo-font",
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "दूध खाता आवाज ऐकून नोंद करण्यासाठी माइक वापरते.",
+          "speechRecognitionPermission": "बोललेले शब्द नोंदीत बदलण्यासाठी."
+        }
+      ]
+    ],
+    "scheme": "doodhkhata"
   }
 }

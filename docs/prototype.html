@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="mr"><head><meta charset="utf-8">
+<title>Doodh voice khata</title>
+<meta name="claude:search" content="A clickable phone app prototype for milk vendors in Marathi and Hindi. The vendor sees the day's deliveries already filled in, speaks or types only the changes, confirms them, and gets each household's calendar, payments and monthly bill. Milk-packet blue and white with a large microphone button. Also called a voice ledger, milk register or doodh hisaab.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700&family=Mukta:wght@400;600;700&display=swap">
+<style>
+:root{color-scheme:light dark;--blue:light-dark(#1450b8,#123a80);--deep:light-dark(#0d3a8a,#0a1a38);--bg:light-dark(#fff,#0e1626);--soft:light-dark(#eaf1fc,#1a2740);--ink:light-dark(#10203c,#edf3ff);--dim:light-dark(#4d5d7a,#a9b8d4);--link:light-dark(#1450b8,#9cc0ff);--red:light-dark(#c81e4a,#ff8aa5);--mic:#d9234f;--line:light-dark(#cfdcf0,#2b3b5a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--deep);color:var(--ink);font:17px/1.45 Mukta,"Noto Sans Devanagari",sans-serif;overflow-x:clip}
+h1,h2,.big{font-family:"Baloo 2",Mukta,sans-serif;font-weight:700;line-height:1.15;margin:0}
+button,input,.btn{font:inherit;color:inherit;min-height:44px;border-radius:12px;border:0}
+button{cursor:pointer;background:none}input{width:100%;border:2px solid var(--line);background:var(--bg);padding:8px 12px}
+:focus-visible{outline:3px solid #ff9db4;outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<style>
+#app{max-width:560px;margin:auto;min-height:100vh;background:var(--bg);padding-bottom:150px}
+header{background:var(--blue);color:#fff;padding:14px 16px 0}
+.row{display:flex;align-items:center;gap:10px}.grow{flex:1}
+.lang{display:flex;background:#0003;border-radius:12px}.lang button{padding:0 14px}.lang [aria-pressed=true]{background:#fff;color:#1450b8;font-weight:700}
+.big{font-size:52px}.sub{margin:0;font-size:16px}.wave{display:block;width:calc(100% + 32px);margin-inline:-16px;height:30px;margin-top:8px;color:var(--bg)}
+main{padding:4px 16px}
+.item{display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--line);padding:9px 0}
+.item .who{flex:1;text-align:start;display:block;padding:0}.who b{display:block;font-size:18px;line-height:1.3}.who small{font-size:14px;color:var(--dim)}
+.chg .who small{color:var(--red);font-weight:700}
+.step{display:flex;align-items:center;background:var(--soft);border-radius:12px}.step button{width:44px;font-size:24px;color:var(--link)}.step b{width:52px;text-align:center}
+.chg .step{background:var(--mic);color:#fff}.chg .step button{color:#fff}
+.btn{display:flex;align-items:center;justify-content:center;background:var(--soft);color:var(--link);font-weight:700;padding:8px 16px;text-decoration:none}
+.go{background:var(--blue);color:#fff}.no{color:var(--red)}
+nav{position:fixed;bottom:0;left:0;right:0;max-width:560px;margin:auto;background:var(--bg);border-top:1px solid var(--line);display:grid;grid-template-columns:1fr 1fr 104px 1fr;padding:6px 8px calc(6px + env(safe-area-inset-bottom,0px));z-index:2}
+nav button{font-weight:600;color:var(--dim)}nav [aria-current=page]{color:var(--link);font-weight:700;background:var(--soft)}
+#mic{width:84px;height:84px;border-radius:50%;background:var(--mic);color:#fff;margin:-44px auto 0;display:grid;place-items:center;box-shadow:0 0 0 7px var(--bg)}
+.note{font-size:14px;color:var(--dim);margin:12px 0}
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin:10px 0 18px}.cal span{font-size:13px;text-align:center;color:var(--dim)}
+.cal button{min-height:54px;background:var(--soft);padding:2px;border-radius:9px;line-height:1.15}.cal small{display:block;font-size:13px;color:var(--dim)}.cal .c{background:var(--mic);color:#fff}.cal .c small{color:#fff}.cal .f{background:none;border:1px solid var(--line)}
+.shade{position:fixed;inset:0;background:#040b1cb0;display:flex;align-items:flex-end;justify-content:center;z-index:5}
+.sheet{background:var(--bg);width:100%;max-width:560px;max-height:92vh;overflow:auto;border-radius:24px 24px 0 0;padding:20px 16px 24px;display:grid;gap:12px}
+.sheet h2{font-size:27px}.heard{font-size:19px;background:var(--soft);padding:12px;border-radius:12px;margin:0}
+.chips{display:flex;flex-wrap:wrap;gap:8px}.chips button{background:var(--soft);padding:6px 12px;font-size:15px;text-align:start}
+.live{width:104px;height:104px;border-radius:50%;background:var(--mic);color:#fff;margin:6px auto;display:grid;place-items:center;animation:p 1.2s infinite}
+@keyframes p{50%{transform:scale(1.1)}}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}.two>*{min-height:54px}
+label{display:grid;gap:3px;font-weight:600}
+.paper{border:2px solid var(--blue);border-radius:6px;padding:14px}.paper p{display:flex;justify-content:space-between;gap:12px;margin:0;padding:7px 0;border-bottom:1px dashed var(--line)}.paper p:last-child{border:0;font-size:22px;font-weight:700}
+#toast{position:fixed;left:16px;right:16px;bottom:132px;max-width:528px;margin:auto;background:var(--ink);color:var(--bg);border-radius:12px;padding:4px 6px 4px 16px;display:flex;align-items:center;justify-content:space-between;z-index:6}#toast[hidden]{display:none}#toast button{font-weight:700;padding:0 14px;text-decoration:underline}
+</style>
+<div id="app"></div><div id="over"></div><div id="toast" role="status" hidden></div>
+<script>
+/*PARSER*/
+const NUM={'अर्धा':.5,'अर्धी':.5,'अर्धे':.5,'आधा':.5,'आधी':.5,'आधे':.5,'पाव':.25,'पाऊण':.75,'पौन':.75,'पौना':.75,'एक':1,'सव्वा':1.25,'सवा':1.25,'दीड':1.5,'डेढ':1.5,'दोन':2,'दो':2,'अडीच':2.5,'ढाई':2.5,'तीन':3,'चार':4,'पाच':5,'पांच':5,'पाँच':5,'सहा':6,'छह':6,'छे':6,'सात':7,'आठ':8,'नऊ':9,'नौ':9,'दहा':10,'दस':10,'वीस':20,'बीस':20,'पंचवीस':25,'पच्चीस':25,'तीस':30,'चाळीस':40,'चालीस':40,'पन्नास':50,'पचास':50,'साठ':60,'सत्तर':70,'पंचाहत्तर':75,'पचहत्तर':75,'ऐंशी':80,'अस्सी':80,'नव्वद':90,'नब्बे':90};
+const W={
+ pay:['रुपये','रुपए','रुपया','रुपयांचे','रु','दिले','दिला','दिए','दिये','जमा','पैसे','₹','rupees'],
+ none:['नको','नका','नाही','नकोय','नहीं','नही','मत','बंद','सुट्टी','छुट्टी','no'],
+ more:['जास्त','जादा','ज्यादा','एक्स्ट्रा','एक्सट्रा','अधिक','extra','और'],
+ less:['कमी','कम','less'],
+ usual:['नेहमीप्रमाणे','नेहमीसारखे','हमेशा','रोजचे','रोज'],
+ fill:['आज','दूध','दुध','लिटर','लीटर','लि','ली','litre','liter','l','जी','साहेब','साहब','काकू','काका','ताई','भाऊ','भैया','दादा','यांना','त्यांना','को','के','का','की','ने','ला','हवे','हवं','पाहिजे','चाहिए','चाहिये','द्या','दे','दो','देना','द्यायचे','आहे','है','हैं','केले','किए','मिली','ml','today','milk','फक्त','सिर्फ','केवल','घर','नंबर','मकान','क्रमांक','फ्लॅट','फ्लैट','रोजी','से','तक','साठी','लिए','शे','सौ','हजार','साडे','साढे']};
+const MANY=/^(दिवस|दिवसांसाठी|दिन|दिनों|आठवडा|आठवडाभर|हफ्ता|हफ्ते|महिना|महीना|महीने|परवा|परसों|सोमवार|मंगळवार|मंगलवार|बुधवार|गुरुवार|शुक्रवार|शनिवार|रविवार)/;
+const clean=s=>s.normalize('NFD').replace(/\u093c/g,'').normalize('NFC').toLowerCase().replace(/[०-९]/g,d=>d.charCodeAt(0)-0x966).replace(/(\d),(?=\d{3})/g,'$1').replace(/1\/2|½/g,'0.5').replace(/₹/g,' ₹ ').replace(/(\d)([^\d.\s])/g,'$1 $2').replace(/[।,!?;:"'()\-]/g,' ').replace(/\.(?!\d)/g,' ').trim().split(/\s+/).filter(Boolean);
+const V=Object.fromEntries(Object.entries(W).map(([k,a])=>[k,new Set(a.map(x=>clean(x)[0]))]));
+const N2=Object.fromEntries(Object.entries(NUM).map(([k,v])=>[clean(k)[0],v]));
+const lev=(a,b)=>{let p=[...Array(b.length+1).keys()];for(let i=1;i<=a.length;i++){const q=[i];for(let j=1;j<=b.length;j++)q[j]=Math.min(p[j]+1,q[j-1]+1,p[j-1]+(a[i-1]!==b[j-1]));p=q}return p[b.length]};
+const bones=s=>/[a-z]/.test(s)?s:s.replace(/[\u0900-\u0903\u093e-\u094d]/g,'').replace(/ष/g,'श').replace(/ण/g,'न').replace(/ळ/g,'ल');
+const same=(t,n)=>[t,t.replace(/(ंना|ांना|ना|ंनी|नी|ला|ंचे|चे|कडे|ने)$/,'')].some(x=>{if(x.length<2)return false;const a=bones(x),b=bones(n);if(x===n||(a===b&&a.length>1))return true;return b.length>=4&&lev(a,b)<=1});
+const num=t=>/^\d+(\.\d+)?$/.test(t)?+t:N2[t];
+function numbers(ts){const out=[];ts=ts.flatMap(t=>{const m=t.match(/^(साडे|साढे)(.+)$/);return m&&num(m[2])!=null?[m[1],m[2]]:[t]});for(let i=0;i<ts.length;i++){let t=ts[i],n;
+ if((t==='साडे'||t==='साढे')&&num(ts[i+1])!=null){out.push(num(ts[++i])+.5);continue}
+ const m=t.match(/^(.+)शे$/);if(m&&N2[m[1]]!=null){n=N2[m[1]]*100;if(num(ts[i+1])<100)n+=num(ts[++i]);out.push(n);continue}
+ n=num(t);if(n==null)continue;
+ if(t==='दो'&&i===ts.length-1&&ts.slice(0,i).some(x=>num(x)!=null))continue; // "एक लीटर दो" = give
+ if(ts[i+1]==='हजार'){n*=1000;i++;if(num(ts[i+1])!=null&&(ts[i+2]==='सौ'||ts[i+2]==='शे')){n+=num(ts[i+1])*100;i+=2}}
+ else if(ts[i+1]==='सौ'||ts[i+1]==='शे'){n*=100;i++;if(num(ts[i+1])<100)n+=num(ts[++i])}
+ if(ts[i+1]==='मिली'||ts[i+1]==='ml')n/=1000;
+ out.push(n)}return out}
+/* returns {err} or {type:'qty'|'pay',mode,n,day:null|0|1|-1|'ask',ids,exact} */
+function parse(text,customers){
+ let ts=clean(text);if(!ts.length)return{err:'what'};
+ if(ts.some(t=>MANY.test(t)))return{err:'many'};
+ let day=null;ts=ts.filter(t=>{const d={'आज':0,'उद्या':1,'काल':-1,'कल':'ask'}[t];if(d===undefined)return true;day=d;return false});
+ let house=null;const hi=ts.findIndex(t=>['घर','मकान','नंबर','क्रमांक','फ्लॅट','फ्लैट'].includes(t));
+ if(hi>=0){let j=hi+1;while(['नंबर','क्रमांक'].includes(ts[j]))j++;if(num(ts[j])!=null){house=String(num(ts[j]));ts.splice(hi,j-hi+1)}}
+ const has=k=>ts.some(t=>V[k].has(t)),ns=numbers(ts);
+ const words=ts.filter(t=>num(t)==null&&!Object.values(V).some(s=>s.has(t))&&!/शे$/.test(t)&&!/^सा[डढ]े./.test(t));
+ let act;
+ if(ns.length>1)return{err:'what'};
+ if(has('pay')){if(!ns.length||has('none'))return{err:'what'};
+  // an unknown word right after the amount may be part of the number: refuse rather than save a wrong sum
+  const at=ts.findLastIndex(t=>num(t)!=null||/शे$/.test(t)||t==='सौ'||t==='हजार'),nx=ts[at+1];if(nx&&!Object.values(V).some(s=>s.has(nx)))return{err:'what'};act={type:'pay',n:ns[0]}}
+ else if(has('none')){if(ns.length)return{err:'what'};act={type:'qty',mode:'set',n:0}}
+ else if(has('more')&&has('less'))return{err:'what'};
+ else if(has('more')||has('less')){if(!ns.length)return{err:'amount'};act={type:'qty',mode:has('more')?'more':'less',n:ns[0]}}
+ else if(ns.length)act={type:'qty',mode:'set',n:ns[0]};
+ else if(has('usual'))act={type:'qty',mode:'usual',n:0};
+ else return{err:'what'};
+ if(act.type==='qty'&&act.n>50)return{err:'what'};
+ let ids=[];
+ if(house)ids=customers.filter(c=>String(c.house)===house).map(c=>c.id);
+ else{const sc=customers.map(c=>[c.id,Math.max(...[c.name,c.en||''].map(n=>clean(n).filter(p=>words.some(w=>same(w,p))).length))]);const m=Math.max(0,...sc.map(x=>x[1]));if(m)ids=sc.filter(x=>x[1]===m).map(x=>x[0])}
+ return{...act,day,ids}}
+/*END*/
+</script>
+<script>{
+const T={
+mr:{today:'आज',cust:'ग्राहक',bills:'बिल',carry:'एकूण दूध',lit:'लि',litre:'लिटर',usual:'नेहमी',none:'आज दूध नाही',noneD:'दूध नाही',chg:n=>n?`${n} बदल`:'बदल नाही',houses:n=>`${n} घरे`,sample:'ही नमुना माहिती आहे. खऱ्या ग्राहकांसाठी ग्राहक पानावर बदला.',house:'घर',speak:'बोला',listening:'ऐकत आहे…',say:'बदल बोला',type:'किंवा इथे लिहा',ok:'पुढे',try:'असे बोलून पहा',yes:'हो, बरोबर',nope:'नाही, पुन्हा',heard:'ऐकले',who:'नक्की कोण?',nf:'नाव सापडले नाही. ग्राहक निवडा',when:'कोणता दिवस?',yest:'काल',tom:'उद्या',saved:'नोंद झाली',undo:'मागे घ्या',undone:'मागे घेतले',close:'बंद करा',bal:'बाकी',adv:'आगाऊ जमा',paid:'जमा',got:'पैसे मिळाले',amt:'रक्कम (₹)',add:'नवीन ग्राहक',edit:'माहिती बदला',name:'नाव',phone:'फोन (10 अंकी)',qty:'रोजचे दूध (लिटर)',rate:'दर (₹ प्रति लिटर)',from:'नवीन दर किंवा प्रमाण आजपासून लागू होईल. जुने बिल बदलणार नाही.',save:'जतन करा',del:'ग्राहक काढा',bill:'दूध बिल',milk:'दूध',month:'या महिन्याचे',prev:'मागील बाकी',due:'एकूण देणे',wa:'WhatsApp वर पाठवा',copy:'मजकूर कॉपी करा',copied:'कॉपी झाले',nocopy:'कॉपी झाले नाही',log:'आवाज चाचणी',logt:(a,b)=>`${b} पैकी ${a} बरोबर`,reset:'नमुना माहिती पुन्हा भरा',sure:'नक्की? सर्व नोंदी जातील',normal:'नेहमीप्रमाणे',left:'एकूण येणे',find:'नाव किंवा घर शोधा',bad:'नाव, प्रमाण आणि दर नीट भरा',badp:'रक्कम नीट भरा',
+ err:{what:'समजले नाही. नाव आणि बदल पुन्हा सांगा.',many:'एका वेळी एकच दिवस सांगा: काल, आज किंवा उद्या.',amount:'किती लिटर? प्रमाणासह पुन्हा सांगा.',mic:'इथे माइक चालत नाही. खाली लिहा किंवा उदाहरण निवडा.',none:'आवाज ऐकू आला नाही. पुन्हा बोला.'},
+ ex:['पाटलांना आज दूध नको','शर्मा एक लिटर जास्त','घर नंबर 12 दीड लिटर','जोशींनी पाचशे रुपये दिले','उद्या कुलकर्णी दोन लिटर'],
+ half:{.5:'अर्धा',1.5:'दीड',2.5:'अडीच'},say0:(n,d)=>`${n}, ${d} दूध नाही. बरोबर?`,sayq:(n,d,q)=>`${n}, ${d} ${q} लिटर. बरोबर?`,sayp:(n,a)=>`${n}, ${a} रुपये जमा. बरोबर?`,days:['र','सो','मं','बु','गु','शु','श']},
+hi:{today:'आज',cust:'ग्राहक',bills:'बिल',carry:'कुल दूध',lit:'ली',litre:'लीटर',usual:'रोज़',none:'आज दूध नहीं',noneD:'दूध नहीं',chg:n=>n?`${n} बदलाव`:'कोई बदलाव नहीं',houses:n=>`${n} घर`,sample:'यह नमूना जानकारी है। असली ग्राहकों के लिए ग्राहक पेज पर बदलें।',house:'घर',speak:'बोलिए',listening:'सुन रहा है…',say:'बदलाव बोलिए',type:'या यहाँ लिखिए',ok:'आगे',try:'ऐसे बोलकर देखिए',yes:'हाँ, सही है',nope:'नहीं, फिर से',heard:'सुना',who:'कौन से ग्राहक?',nf:'नाम नहीं मिला। ग्राहक चुनिए',when:'कौन सा दिन?',yest:'बीता कल',tom:'आने वाला कल',saved:'दर्ज हो गया',undo:'वापस लें',undone:'वापस लिया',close:'बंद करें',bal:'बाकी',adv:'एडवांस जमा',paid:'जमा',got:'पैसे मिले',amt:'रकम (₹)',add:'नया ग्राहक',edit:'जानकारी बदलें',name:'नाम',phone:'फ़ोन (10 अंक)',qty:'रोज़ का दूध (लीटर)',rate:'दर (₹ प्रति लीटर)',from:'नई दर या मात्रा आज से लागू होगी। पुराना बिल नहीं बदलेगा।',save:'सेव करें',del:'ग्राहक हटाएँ',bill:'दूध का बिल',milk:'दूध',month:'इस महीने का',prev:'पिछला बाकी',due:'कुल देना है',wa:'WhatsApp पर भेजें',copy:'टेक्स्ट कॉपी करें',copied:'कॉपी हो गया',nocopy:'कॉपी नहीं हुआ',log:'आवाज़ की जाँच',logt:(a,b)=>`${b} में से ${a} सही`,reset:'नमूना जानकारी फिर भरें',sure:'पक्का? सारी एंट्री मिट जाएँगी',normal:'रोज़ जितना',left:'कुल लेना है',find:'नाम या घर खोजें',bad:'नाम, मात्रा और दर ठीक से भरें',badp:'रकम ठीक से भरें',
+ err:{what:'समझ नहीं आया। नाम और बदलाव फिर से बोलिए।',many:'एक बार में एक ही दिन बोलिए: आज या कल।',amount:'कितने लीटर? मात्रा के साथ फिर बोलिए।',mic:'यहाँ माइक नहीं चल रहा। नीचे लिखिए या उदाहरण चुनिए।',none:'आवाज़ नहीं आई। फिर से बोलिए।'},
+ ex:['पाटिल जी को आज दूध नहीं चाहिए','शर्मा जी एक लीटर ज़्यादा','घर नंबर 12 डेढ़ लीटर','जोशी जी ने पाँच सौ रुपये दिए','कल कुलकर्णी जी को दो लीटर'],
+ half:{.5:'आधा',1.5:'डेढ़',2.5:'ढाई'},say0:(n,d)=>`${n}, ${d} दूध नहीं। सही है?`,sayq:(n,d,q)=>`${n}, ${d} ${q} लीटर। सही है?`,sayp:(n,a)=>`${n}, ${a} रुपये जमा। सही है?`,days:['र','सो','मं','बु','गु','शु','श']}};
+const $=s=>document.querySelector(s),esc=s=>String(s).replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
+const key=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`,dt=k=>new Date(k+'T12:00'),plus=(k,n)=>{const d=dt(k);d.setDate(d.getDate()+n);return key(d)},now=()=>key(new Date());
+const mAdd=(m,n)=>{const d=dt(m+'-01');d.setMonth(d.getMonth()+n);return key(d).slice(0,7)};
+const seed=()=>{const t=now(),s=mAdd(t.slice(0,7),-1)+'-01',c=(id,name,en,house,qty)=>({id,name,en,house,phone:'',plans:[{from:s,qty,rate:64}]});
+ const D={sample:true,log:[],customers:[c('a','सुनीता शर्मा','sunita sharma','4',2),c('b','विजय पाटील','vijay patil','7',1),c('c','मीना जोशी','meena joshi','9',1.5),c('d','अनिल कुलकर्णी','anil kulkarni','12',1),c('e','राजेश शर्मा','rajesh sharma','15',.5),c('f','फातिमा शेख','fatima shaikh','18',2),c('g','सुरेश मोरे','suresh more','21',1)],changes:{},pays:[]};
+ [['a',2,3],['a',9,0],['b',4,0],['b',5,0],['c',6,2.5],['e',3,1],['f',11,4],['g',8,0],['f',0,3]].forEach(([i,n,q])=>D.changes[i+'|'+plus(t,-n)]=q);
+ [['a',3500],['b',1800],['c',2500],['d',1920],['f',3800]].forEach(([cid,n],i)=>D.pays.push({id:'p'+i,cid,date:plus(s,4+i),n}));return D};
+let S={lang:'mr',tab:'today',date:now(),month:now().slice(0,7),cid:null},D,sheet=null,last=null,rec=null,tid,q='',arm=false,micOff=false;
+try{D=JSON.parse(localStorage.getItem('khata1'));Object.assign(S,JSON.parse(localStorage.getItem('khata1ui')))}catch{}
+if(!D||!D.customers)D=seed();
+const keep=()=>{try{localStorage.setItem('khata1',JSON.stringify(D));localStorage.setItem('khata1ui',JSON.stringify({lang:S.lang}))}catch{}};
+const t=()=>T[S.lang],C=id=>D.customers.find(c=>c.id===id),loc=()=>S.lang+'-IN';
+const plan=(c,k)=>c.plans.filter(p=>p.from<=k).at(-1),qtyOn=(c,k)=>{const p=plan(c,k);return p?D.changes[c.id+'|'+k]??p.qty:0},isChg=(c,k)=>{const p=plan(c,k);return!!p&&(D.changes[c.id+'|'+k]??p.qty)!==p.qty};
+const sum=(c,a,b)=>{let l=0,r=0;const e=b<now()?b:now();for(let k=a>c.plans[0].from?a:c.plans[0].from;k<=e;k=plus(k,1)){const x=qtyOn(c,k);l+=x;r+=x*plan(c,k).rate}return{l,r}};
+const paid=(c,a,b)=>D.pays.filter(p=>p.cid===c.id&&p.date>=a&&p.date<=b).reduce((x,p)=>x+p.n,0);
+const bal=c=>sum(c,'0','9').r-paid(c,'0','9');
+const bill=(c,m)=>{const a=m+'-01',e=plus(mAdd(m,1)+'-01',-1),b=plus(a,-1),s=sum(c,a,e),pv=sum(c,'0',b).r-paid(c,'0',b),pd=paid(c,a,e);return{...s,pv,pd,due:pv+s.r-pd}};
+const rs=n=>'₹'+(Math.round(Math.abs(n)*100)/100).toLocaleString('en-IN'),L=n=>+n.toFixed(2)+' '+t().lit;
+const fd=(k,o={day:'numeric',month:'long'})=>dt(k).toLocaleDateString(loc()+'-u-nu-latn',o),fm=m=>fd(m+'-01',{month:'long',year:'numeric'});
+const dayW=k=>k===now()?t().today:k===plus(now(),1)?t().tom:k===plus(now(),-1)?t().yest:fd(k);
+const mic=n=>`<svg width="${n}" height="${n}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="2.5" width="6" height="12" rx="3" fill="currentColor"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3.5"/></svg>`;
+const balT=c=>{const b=bal(c);return b<0?`${t().adv} ${rs(b)}`:`${t().bal} ${rs(b)}`};
+const step=(c,k)=>`<span class="step"><button data-a="dec" data-id="${c.id}" data-d="${k}" aria-label="−0.5">−</button><b>${L(qtyOn(c,k))}</b><button data-a="inc" data-id="${c.id}" data-d="${k}" aria-label="+0.5">+</button></span>`;
+const arrows=(a,label)=>`<div class="row"><button class="btn" data-a="${a}" data-n="-1" aria-label="←">‹</button><h2 class="grow" style="font-size:22px;text-align:center">${label}</h2><button class="btn" data-a="${a}" data-n="1" aria-label="→">›</button></div>`;
+const active=()=>D.customers.filter(c=>plan(c,S.date));
+function draw(){document.documentElement.lang=S.lang;const x=t();let head,body;
+ const c=S.tab==='one'&&C(S.cid);if(S.tab==='one'&&!c)S.tab='cust';
+ if(S.tab==='today'){const a=active(),n=a.filter(c=>isChg(c,S.date)).length;
+  head=`<p class="sub">${fd(S.date,{weekday:'long',day:'numeric',month:'long'})}</p><div class="row" style="align-items:flex-end;flex-wrap:wrap"><div class="big">${+a.reduce((s,c)=>s+qtyOn(c,S.date),0).toFixed(2)} <span style="font-size:26px">${x.litre}</span></div><p class="sub" style="padding-bottom:8px">${x.houses(a.length)}, ${x.chg(n)}</p></div>`;
+  body=arrows('day',dayW(S.date))+a.map(c=>{const g=isChg(c,S.date),v=qtyOn(c,S.date);return`<div class="item ${g?'chg':''}"><button class="who" data-a="open" data-id="${c.id}"><b>${esc(c.name)}</b><small>${x.house} ${esc(c.house||'–')} · ${g&&v===0?x.noneD+' · ':''}${x.usual} ${L(plan(c,S.date).qty)}</small></button>${step(c,S.date)}</div>`}).join('')+(D.sample?`<p class="note">${x.sample}</p>`:'')}
+ else if(S.tab==='cust'){head=`<h1 style="font-size:36px">${x.cust}</h1><p class="sub">${x.houses(D.customers.length)}</p>`;
+  const ok=D.log.filter(l=>l.ok).length;
+  body=`<div class="row" style="margin:8px 0"><input id="q" class="grow" value="${esc(q)}" placeholder="${x.find}" aria-label="${x.find}"><button class="btn go" data-a="edit">+ ${x.add}</button></div><div id="list">${custList()}</div><div class="row" style="margin-top:22px"><div class="grow"><b>${x.log}</b><br><span class="note">${x.logt(ok,D.log.length)}</span></div><button class="btn" data-a="copylog">${x.copy}</button></div><button class="btn no" style="width:100%;margin-top:14px" data-a="reset">${arm?x.sure:x.reset}</button>`}
+ else if(S.tab==='bills'){const bs=D.customers.map(c=>[c,bill(c,S.month)]);head=`<p class="sub">${x.left}, ${fm(S.month)}</p><div class="big">${rs(bs.reduce((s,b)=>s+Math.max(0,b[1].due),0))}</div>`;
+  body=arrows('month',fm(S.month))+bs.map(([c,b])=>`<div class="item"><button class="who" data-a="bill" data-id="${c.id}"><b>${esc(c.name)}</b><small>${L(b.l)} · ${x.paid} ${rs(b.pd)}</small></button><button class="btn" data-a="bill" data-id="${c.id}">${b.due<0?'−':''}${rs(b.due)}</button></div>`).join('')}
+ else{const a=S.month+'-01',n=dt(plus(mAdd(S.month,1)+'-01',-1)).getDate(),ps=D.pays.filter(p=>p.cid===c.id).sort((a,b)=>a.date<b.date?1:-1),b=bal(c);
+  head=`<h1 style="font-size:34px">${esc(c.name)}</h1><p class="sub">${x.house} ${esc(c.house||'–')} · ${x.usual} ${L(c.plans.at(-1).qty)} · ₹${c.plans.at(-1).rate}/${x.lit}</p><div class="big" style="margin-top:6px">${rs(b)} <span style="font-size:22px">${b<0?x.adv:x.bal}</span></div>`;
+  body=arrows('month',fm(S.month))+`<div class="cal">${x.days.map(d=>`<span>${d}</span>`).join('')}${'<i></i>'.repeat(dt(a).getDay())}${Array.from({length:n},(_,i)=>{const k=plus(a,i),f=k>now(),g=isChg(c,k),p=plan(c,k);return`<button class="${g?'c':f||!p?'f':''}" data-a="cell" data-d="${k}" ${p?'':'disabled'}><small>${i+1}</small>${p&&(!f||g)?+qtyOn(c,k):'&nbsp;'}</button>`}).join('')}</div>
+  <div class="row"><input id="pay" class="grow" inputmode="decimal" placeholder="${x.amt}" aria-label="${x.amt}"><button class="btn go" data-a="pay">${x.got}</button></div>
+  ${ps.map(p=>`<div class="item"><span class="grow">${fd(p.date)}</span><b>${rs(p.n)}</b><button data-a="delpay" data-id="${p.id}" aria-label="${x.del}" class="no" style="width:44px;font-size:22px">×</button></div>`).join('')}
+  <div class="two" style="margin-top:16px"><button class="btn" data-a="bill" data-id="${c.id}">${x.bill}</button><button class="btn" data-a="edit" data-id="${c.id}">${x.edit}</button></div>`}
+ $('#app').innerHTML=`<header><div class="row"><div class="grow">${S.tab==='one'?`<button data-a="tab" data-t="cust" style="padding:0">‹ ${x.cust}</button>`:'<b>दूध खाता</b>'}</div><div class="lang"><button data-a="lang" data-l="mr" aria-pressed="${S.lang==='mr'}">मराठी</button><button data-a="lang" data-l="hi" aria-pressed="${S.lang==='hi'}">हिंदी</button></div></div><div style="margin-top:10px">${head}</div><svg class="wave" viewBox="0 0 400 30" preserveAspectRatio="none" aria-hidden="true"><path fill="currentColor" d="M0 14C50 0 80 28 140 20S230 0 280 12s80 14 120 0V31H0Z"/></svg></header><main>${body}</main><nav>${[['today',x.today],['cust',x.cust],0,['bills',x.bills]].map(b=>b?`<button data-a="tab" data-t="${b[0]}" ${S.tab===b[0]||(S.tab==='one'&&b[0]==='cust')?'aria-current="page"':''}>${b[1]}</button>`:`<button id="mic" data-a="voice" aria-label="${x.say}">${mic(42)}</button>`).join('')}</nav>`;
+ drawSheet()}
+const custList=()=>D.customers.filter(c=>!q||[c.name,c.en||'',c.house].some(s=>String(s).toLowerCase().includes(q.toLowerCase()))).map(c=>`<div class="item"><button class="who" data-a="open" data-id="${c.id}"><b>${esc(c.name)}</b><small>${t().house} ${esc(c.house||'–')} · ${L(c.plans.at(-1).qty)} · ₹${c.plans.at(-1).rate}</small></button><b>${balT(c)}</b></div>`).join('');
+function desc(a){const x=t(),c=C(a.cid);if(a.type==='pay')return`${rs(a.n)} ${x.paid}`;return`${dayW(a.date)}: ${a.qty===0?x.noneD:(L(a.qty))}`}
+function billText(c){const x=t(),b=bill(c,S.month);return`${x.bill}, ${fm(S.month)}\n${c.name}\n${x.milk}: ${L(b.l)}\n${x.month}: ${rs(b.r)}\n${x.prev}: ${b.pv<0?'−':''}${rs(b.pv)}\n${x.paid}: ${rs(b.pd)}\n${b.due<0?x.adv:x.due}: ${rs(b.due)}`}
+function drawSheet(){const o=$('#over'),x=t(),s=sheet;if(!s){o.innerHTML='';return}let h='';
+ if(s.k==='voice')h=`<h2>${s.on?x.listening:x.say}</h2>${s.on?`<button class="live" data-a="stop" aria-label="${x.close}">${mic(52)}</button>`:''}${s.heard?`<p class="heard">${esc(s.heard)}</p>`:''}${s.err?`<p style="margin:0" class="no" role="alert">${x.err[s.err]}</p>`:''}${!s.on&&!micOff?`<button class="btn go" data-a="voice">${x.speak}</button>`:''}<form id="say" class="row"><input id="txt" class="grow" placeholder="${x.type}" aria-label="${x.type}" autocomplete="off"><button class="btn">${x.ok}</button></form><b>${x.try}</b><div class="chips">${x.ex.map(e=>`<button data-a="ex">${e}</button>`).join('')}</div>`;
+ if(s.k==='pick')h=`<h2>${s.none?x.nf:x.who}</h2><p class="heard">${esc(s.heard)}</p>${s.ids.map(i=>C(i)).map(c=>`<button class="btn" style="justify-content:space-between" data-a="pick" data-id="${c.id}"><span>${esc(c.name)}</span><span>${x.house} ${esc(c.house||'–')}</span></button>`).join('')}`;
+ if(s.k==='when')h=`<h2>${x.when}</h2><p class="heard">${esc(s.heard)}</p><div class="two"><button class="btn" data-a="when" data-n="-1">${x.yest}<br>${fd(plus(now(),-1))}</button><button class="btn" data-a="when" data-n="1">${x.tom}<br>${fd(plus(now(),1))}</button></div>`;
+ if(s.k==='confirm'){const c=C(s.act.cid);h=`<p class="heard">${x.heard}: ${esc(s.heard)}</p><div><h2>${esc(c.name)}</h2><span class="note">${x.house} ${esc(c.house||'–')}${s.act.type==='qty'?` · ${x.usual} ${L(plan(c,s.act.date).qty)}`:''}</span></div><div class="big" style="font-size:36px">${desc(s.act)}</div><div class="two"><button class="btn no" data-a="wrong">${x.nope}</button><button class="btn go" data-a="yes">${x.yes}</button></div>`}
+ if(s.k==='day'){const c=C(s.cid);h=`<h2>${dayW(s.d)}</h2><div class="item ${isChg(c,s.d)?'chg':''}"><b class="grow">${esc(c.name)}</b>${step(c,s.d)}</div><div class="two"><button class="btn no" data-a="zero">${x.noneD}</button><button class="btn" data-a="norm">${x.normal}</button></div>`}
+ if(s.k==='edit'){const c=C(s.cid),p=c?.plans.at(-1);const f=(i,l,v,m='')=>`<label>${l}<input id="${i}" value="${esc(v??'')}" ${m}></label>`;h=`<h2>${c?x.edit:x.add}</h2><form id="cf" style="display:grid;gap:10px">${f('f-name',x.name,c?.name)}${f('f-house',x.house,c?.house)}${f('f-phone',x.phone,c?.phone,'inputmode="tel"')}<div class="two">${f('f-qty',x.qty,p?.qty??1,'inputmode="decimal"')}${f('f-rate',x.rate,p?.rate??64,'inputmode="decimal"')}</div>${c?`<span class="note" style="margin:0">${x.from}</span>`:''}<p id="fe" class="no" role="alert" style="margin:0"></p><button class="btn go">${x.save}</button></form>${c?`<button class="btn no" data-a="delc">${x.del}</button>`:''}`}
+ if(s.k==='bill'){const c=C(s.cid),b=bill(c,S.month),ph=/^\d{10}$/.test(c.phone)?'91'+c.phone:'';h=`<div class="paper"><h2>${x.bill}</h2><span>${fm(S.month)}</span><p><b>${esc(c.name)}</b><span>${x.house} ${esc(c.house||'–')}</span></p><p><span>${x.milk}</span><span>${L(b.l)}</span></p><p><span>${x.month}</span><span>${rs(b.r)}</span></p><p><span>${x.prev}</span><span>${b.pv<0?'−':''}${rs(b.pv)}</span></p><p><span>${x.paid}</span><span>${rs(b.pd)}</span></p><p><span>${b.due<0?x.adv:x.due}</span><span>${rs(b.due)}</span></p></div><a class="btn go" target="_blank" rel="noopener" href="https://wa.me/${ph}?text=${encodeURIComponent(billText(c))}">${x.wa}</a><button class="btn" data-a="copyb">${x.copy}</button>`}
+ o.innerHTML=`<div class="shade"><div class="sheet" role="dialog" aria-modal="true">${h}<button data-a="close">${x.close}</button></div></div>`}
+const toast=(m,u)=>{const e=$('#toast');e.innerHTML=`<span style="padding:10px 0">${esc(m)}</span>${u?`<button data-a="undo">${t().undo}</button>`:''}`;e.hidden=false;clearTimeout(tid);tid=setTimeout(()=>e.hidden=true,u?7000:2500)};
+const edit=(fn,m)=>{last=JSON.stringify(D);fn();keep();draw();toast(m||t().saved,true)};
+const setQ=(cid,k,v)=>{const p=plan(C(cid),k);if(!p)return;v===p.qty?delete D.changes[cid+'|'+k]:D.changes[cid+'|'+k]=v};
+const speak=s=>{try{const y=speechSynthesis,u=new SpeechSynthesisUtterance(s),vs=y.getVoices(),v=vs.find(v=>v.lang.replace('_','-')===loc())||vs.find(v=>/^hi/.test(v.lang));y.cancel();if(!v)return;u.voice=v;u.lang=v.lang;y.speak(u)}catch{}};
+const log=(heard,ok,got)=>{D.log.push({at:new Date().toISOString(),lang:S.lang,heard,ok,got});D.log=D.log.slice(-300);keep()};
+function understand(alts){const rs=alts.map(a=>[a,parse(a,D.customers)]),b=rs.find(r=>!r[1].err&&r[1].ids.length===1)||rs.find(r=>!r[1].err&&r[1].ids.length)||rs.find(r=>!r[1].err)||rs[0],[heard,p]=b;
+ if(p.err){log(heard,false,p.err);sheet={k:'voice',heard,err:p.err};return drawSheet()}next(p,heard)}
+function next(p,heard){
+ if(p.ids.length!==1){sheet={k:'pick',p,heard,none:!p.ids.length,ids:p.ids.length?p.ids:D.customers.map(c=>c.id)};return drawSheet()}
+ if(p.day==='ask'&&p.type==='qty'){sheet={k:'when',p,heard};return drawSheet()}
+ const c=C(p.ids[0]),date=p.type==='pay'?(p.day===-1?plus(now(),-1):now()):p.day==null?S.date:plus(now(),p.day),pl=plan(c,date);
+ if(p.type==='qty'&&!pl){sheet={k:'voice',heard,err:'what'};return drawSheet()}
+ const act={cid:c.id,type:p.type,date,n:p.n};if(p.type==='qty')act.qty={set:p.n,more:pl.qty+p.n,less:Math.max(0,pl.qty-p.n),usual:pl.qty}[p.mode];
+ sheet={k:'confirm',act,heard};drawSheet();
+ const x=t();speak(p.type==='pay'?x.sayp(c.name,p.n):act.qty===0?x.say0(c.name,dayW(date)):x.sayq(c.name,dayW(date),x.half[act.qty]||act.qty))}
+function listen(){const R=window.SpeechRecognition||window.webkitSpeechRecognition;stop();try{speechSynthesis.cancel()}catch{}
+ if(!R||micOff){micOff=true;sheet={k:'voice',err:'mic'};return drawSheet()}
+ const r=rec=new R;r.lang=loc();r.interimResults=true;r.maxAlternatives=5;let done=false,err='none';
+ r.onresult=e=>{if(rec!==r)return;const f=e.results[e.results.length-1],a=[...f].map(z=>z.transcript.trim()).filter(Boolean);if(f.isFinal&&a.length){done=true;rec=null;understand(a)}else if(a[0]){sheet={k:'voice',on:true,heard:a[0]};drawSheet()}};
+ r.onerror=e=>{if(['not-allowed','audio-capture','service-not-allowed','language-not-supported','network'].includes(e.error)){err='mic';micOff=true}};
+ r.onend=()=>{if(rec!==r||done)return;rec=null;sheet={k:'voice',err};drawSheet()};
+ sheet={k:'voice',on:true};drawSheet();try{r.start()}catch{rec=null;micOff=true;sheet={k:'voice',err:'mic'};drawSheet()}}
+function stop(){const r=rec;rec=null;try{r?.abort()}catch{}}
+const copy=async s=>{try{await navigator.clipboard.writeText(s);toast(t().copied)}catch{toast(t().nocopy)}};
+const A={
+ tab:d=>{S.tab=d.t;S.date=now();S.month=now().slice(0,7);arm=false;draw();scrollTo(0,0)},lang:d=>{S.lang=d.l;keep();draw()},open:d=>{S.tab='one';S.cid=d.id;S.month=S.date.slice(0,7);draw();scrollTo(0,0)},
+ day:d=>{const k=plus(S.date,+d.n);if(k<=plus(now(),1))S.date=k;draw()},month:d=>{const m=mAdd(S.month,+d.n);if(m<=now().slice(0,7))S.month=m;draw()},
+ inc:d=>edit(()=>setQ(d.id,d.d,qtyOn(C(d.id),d.d)+.5)),dec:d=>edit(()=>setQ(d.id,d.d,Math.max(0,qtyOn(C(d.id),d.d)-.5))),
+ cell:d=>{sheet={k:'day',cid:S.cid,d:d.d};drawSheet()},zero:()=>{const s=sheet;sheet=null;edit(()=>setQ(s.cid,s.d,0))},norm:()=>{const s=sheet;sheet=null;edit(()=>{delete D.changes[s.cid+'|'+s.d]})},
+ voice:listen,stop:()=>{try{rec?.stop()}catch{}},ex:(d,e)=>{stop();understand([e.textContent])},
+ pick:d=>next({...sheet.p,ids:[d.id]},sheet.heard),when:d=>next({...sheet.p,day:+d.n},sheet.heard),
+ yes:()=>{const{act:a,heard}=sheet;sheet=null;try{speechSynthesis.cancel()}catch{}log(heard,true,C(a.cid).name+' | '+desc(a));edit(()=>{if(a.type==='pay')D.pays.push({id:'p'+Date.now(),cid:a.cid,date:a.date,n:a.n});else{S.date=a.date;setQ(a.cid,a.date,a.qty)}},C(a.cid).name+': '+desc(a))},
+ wrong:()=>{log(sheet.heard,false,C(sheet.act.cid).name+' | '+desc(sheet.act));listen()},
+ close:()=>{stop();try{speechSynthesis.cancel()}catch{}sheet=null;drawSheet()},undo:()=>{if(last){D=JSON.parse(last);last=null;keep();draw();toast(t().undone)}},
+ pay:()=>{const n=+$('#pay').value;if(!(n>0))return toast(t().badp);edit(()=>D.pays.push({id:'p'+Date.now(),cid:S.cid,date:now(),n}))},delpay:d=>edit(()=>{D.pays=D.pays.filter(p=>p.id!==d.id)}),
+ edit:d=>{sheet={k:'edit',cid:d.id||null};drawSheet()},bill:d=>{sheet={k:'bill',cid:d.id};drawSheet()},
+ delc:()=>{const id=sheet.cid;sheet=null;S.tab='cust';edit(()=>{D.customers=D.customers.filter(c=>c.id!==id);D.pays=D.pays.filter(p=>p.cid!==id);for(const k in D.changes)if(k.startsWith(id+'|'))delete D.changes[k]})},
+ copyb:()=>copy(billText(C(sheet.cid))),copylog:()=>copy(['time\tlang\theard\tcorrect\tunderstood',...D.log.map(l=>[l.at,l.lang,l.heard,l.ok,l.got].join('\t'))].join('\n')),
+ reset:()=>{if(!arm){arm=true;return draw()}arm=false;edit(()=>{D=seed()})}};
+document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b)return A[b.dataset.a](b.dataset,b);if(e.target.classList.contains('shade'))A.close()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&sheet)A.close()});
+document.addEventListener('input',e=>{if(e.target.id==='q'){q=e.target.value;$('#list').innerHTML=custList()}});
+document.addEventListener('submit',e=>{e.preventDefault();if(e.target.id==='say'){const v=$('#txt').value.trim();if(v){stop();understand([v])}return}
+ const v=i=>$('#f-'+i).value.trim(),nq=+v('qty'),rt=+v('rate');if(!v('name')||!(nq>0&&nq<=50)||!(rt>0))return $('#fe').textContent=t().bad;
+ const id=sheet.cid;sheet=null;edit(()=>{let c=C(id);if(!c){c={id:'c'+Date.now(),plans:[]};D.customers.push(c)}else if(c.name!==v('name'))c.en='';c.name=v('name');c.house=v('house');c.phone=v('phone').replace(/\D/g,'').slice(-10);const p=c.plans.at(-1);if(!p||p.qty!==nq||p.rate!==rt){c.plans=c.plans.filter(p=>p.from!==now());c.plans.push({from:now(),qty:nq,rate:rt})}D.sample=false})});
+draw();
+}</script></body></html>

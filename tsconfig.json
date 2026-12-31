@@ -1,6 +1,5 @@
 {
   "extends": "expo/tsconfig.base",
-  "compilerOptions": {
-    "strict": true
-  }
+  "compilerOptions": { "strict": true, "noUncheckedIndexedAccess": true, "moduleSuffixes": [".native", ""], "paths": { "@/*": ["./src/*"] } },
+  "include": ["src", "tests", "expo-env.d.ts", ".expo/types/**/*.ts"]
 }
